@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importador de tickets | Fisterra</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/jszip.min.js"></script>
+  <script defer src="/schema.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-content"><span class="brand">Fisterra</span><span class="product">Importador de tickets</span></div>
+  </header>
+  <main class="frame workspace">
+    <div class="heading">
+      <div><h1>Importar tickets a Finnegans</h1><p>Elegí el destino, cargá el Excel y revisá los tickets antes de enviarlos.</p></div>
+      <a class="button secondary" href="/Plantilla-Tickets-Finnegans.xlsx" download>Descargar plantilla Excel</a>
+    </div>
+
+    <form id="import-form" class="card">
+      <fieldset id="file-settings">
+        <legend>Datos del lote</legend>
+        <div class="selectors">
+          <div class="field">
+            <label for="owner">Propietario</label>
+            <select id="owner" required>
+              <option value="">Elegí un propietario</option>
+              <option value="GNZL_G">Gonzalo Gimenez (GNZL_G)</option>
+              <option value="other">Ingresar otro código…</option>
+            </select>
+            <label id="other-owner" class="extra-code" hidden>Código de propietario <input id="owner-code" autocomplete="off" maxlength="80"></label>
+          </div>
+          <div class="field">
+            <label for="company">Empresa destino</label>
+            <select id="company" required>
+              <option value="">Elegí una empresa</option>
+              <option value="EMPRE01">EMPRE01</option>
+              <option value="other">Ingresar otro código…</option>
+            </select>
+            <label id="other-company" class="extra-code" hidden>Código de empresa <input id="company-code" autocomplete="off" maxlength="80"></label>
+          </div>
+        </div>
+        <div class="upload field">
+          <label for="file">Archivo Excel</label>
+          <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="file-help">
+          <p id="file-help" class="note">Usá la hoja <strong>Tickets</strong> de la plantilla. Hasta 200 tickets por archivo.</p>
+        </div>
+        <button class="button secondary" type="submit">Revisar Excel</button>
+        <p id="connection" class="note connection" role="status"></p>
+      </fieldset>
+      <p id="review-message" class="message" role="status"></p>
+      <ul id="validation-errors" class="errors" hidden></ul>
+    </form>
+
+    <section id="review" class="card review" hidden aria-labelledby="review-title">
+      <div class="review-header">
+        <div><h2 id="review-title">Vista previa</h2><p id="summary" class="note"></p></div>
+        <button id="send" class="button primary" type="button" disabled>Enviar a Finnegans</button>
+      </div>
+      <p id="send-message" class="message" role="status"></p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Tickets del archivo">
+        <table>
+          <thead><tr><th scope="col">Fila</th><th scope="col">Título</th><th scope="col">Organización</th><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Resultado</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <button id="report" type="button" class="button secondary report" hidden>Descargar resultado</button>
+    </section>
+  </main>
+</body>
+</html>

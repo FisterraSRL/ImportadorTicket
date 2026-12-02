@@ -1,0 +1,128 @@
+const FINNEGANS = 'https://api.finneg.com/api';
+let cachedToken;
+let tokenRequest;
+
+const securityHeaders = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'",
+};
+
+function reply(data, status = 200) {
+  return Response.json(data, { status, headers: { ...securityHeaders, 'Cache-Control': 'no-store' } });
+}
+
+function fail(message, state = 'not_sent', status = 400) {
+  return reply({ ok: false, state, message }, status);
+}
+
+async function signIn(env) {
+  if (!env.FINNEGANS_CLIENT_ID || !env.FINNEGANS_CLIENT_SECRET) throw new Error('Faltan las credenciales de Finnegans en el servidor.');
+  if (cachedToken?.until > Date.now()) return cachedToken.value;
+  if (tokenRequest) return tokenRequest;
+  tokenRequest = (async () => {
+    let response;
+    try {
+      response = await fetch(`${FINNEGANS}/oauth/token`, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
+        headers: { Authorization: `Basic ${env.FINNEGANS_CLIENT_SECRET}` },
+        body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FINNEGANS_CLIENT_ID }),
+      });
+    } catch { throw new Error('No se pudo conectar con la autenticación de Finnegans.'); }
+    if (!response.ok) throw new Error(`Finnegans rechazó la autenticación (HTTP ${response.status}).`);
+    const value = (await response.text()).trim();
+    if (!/^[A-Za-z0-9._~+/=-]{1,8192}$/.test(value)) throw new Error('Finnegans devolvió un token de acceso inválido.');
+    cachedToken = { value, until: Date.now() + 45 * 60 * 1000 };
+    return value;
+  })();
+  try { return await tokenRequest; }
+  finally { tokenRequest = null; }
+}
+
+async function readPayload(request) {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json' || !request.body) {
+    throw new Error('Se esperaba un ticket JSON.');
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let length = 0;
+  let json = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > 500_000) {
+      await reader.cancel();
+      throw new Error('El ticket supera el tamaño admitido.');
+    }
+    json += decoder.decode(value, { stream: true });
+  }
+  const payload = JSON.parse(json + decoder.decode());
+  if (!payload || !Array.isArray(payload.ProductosItems) || payload.ProductosItems.length !== 1 || !payload.ProductosItems[0]) {
+    throw new Error('Cada fila debe tener un producto y una cantidad.');
+  }
+  const { ProductoID, Cantidad } = payload.ProductosItems[0];
+  return buildTicket({ ...payload, ProductoID, Cantidad }, payload.PropietarioCodigo, payload.EmpresaCodigo);
+}
+
+async function sendTicket(ticket, env) {
+  let token;
+  try { token = await signIn(env); }
+  catch (error) { return fail(error.message, 'not_sent', 503); }
+
+  const url = new URL(`${FINNEGANS}/FIScasoProspect`);
+  url.searchParams.set('ACCESS_TOKEN', token);
+  let response, text;
+  try {
+    response = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      body: JSON.stringify(ticket), redirect: 'error', signal: AbortSignal.timeout(40000),
+    });
+    text = (await response.text()).trim();
+  } catch { return fail('Finnegans no confirmó el envío. Verificá si el ticket existe antes de reintentar.', 'uncertain', 502); }
+
+  if (response.status === 401) cachedToken = null;
+  let result;
+  try { result = JSON.parse(text); } catch {}
+  const details = result && typeof result === 'object' ? result : {};
+  if (response.status >= 500 || [408, 425].includes(response.status)) {
+    return fail(`Finnegans devolvió HTTP ${response.status}. Verificá si el ticket existe antes de reintentar.`, 'uncertain', 502);
+  }
+  if (!response.ok || details.error || details.success === false || /^(?:[45]\d\d|error|failed|failure)$/i.test(details.status)) {
+    const reason = [details.error, details.message, details.mensaje].find((entry) => typeof entry === 'string' && entry.trim());
+    const safe = reason?.replaceAll(token, '[token]').replaceAll(env.FINNEGANS_CLIENT_SECRET, '[secreto]').slice(0, 450);
+    return fail(`Finnegans rechazó el ticket (HTTP ${response.status}).${safe ? ` ${safe}` : ''}`, 'rejected', 422);
+  }
+  if (response.status === 202 || /^\s*<(?:!doctype|html)\b/i.test(text)) {
+    return fail('Finnegans recibió la solicitud sin confirmar el alta. Revisá el caso antes de reintentar.', 'uncertain', 502);
+  }
+  const matching = Object.entries(details).find(([key, value]) => /^(id|transaccionid|identificacionexterna|codigo|code)$/i.test(key) && ['string', 'number'].includes(typeof value));
+  const reference = matching?.[1] ?? (/^\d+$/.test(text) ? text : undefined);
+  return reply({ ok: true, reference });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) {
+      if (!request.headers.get('oai-authenticated-user-id')) return fail('Iniciá sesión para usar el importador.', 'not_sent', 401);
+      if (request.method === 'GET' && url.pathname === '/api/connection') {
+        try { await signIn(env); return reply({ ok: true }); }
+        catch (error) { return fail(error.message, 'not_sent', 503); }
+      }
+      if (url.pathname !== '/api/tickets') return fail('Ruta inexistente.', 'not_sent', 404);
+      if (request.method !== 'POST') return fail('Método no permitido.', 'not_sent', 405);
+      if (request.headers.get('Origin') !== url.origin) return fail('Origen de solicitud no permitido.', 'not_sent', 403);
+      let ticket;
+      try { ticket = await readPayload(request); }
+      catch (error) { return fail(error instanceof SyntaxError ? 'El ticket JSON es inválido.' : error.message); }
+      return sendTicket(ticket, env);
+    }
+    if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
+    const asset = assets[url.pathname];
+    if (!asset) return new Response(null, { status: 404 });
+    const headers = { ...securityHeaders, 'Content-Type': asset.type, 'Cache-Control': 'no-cache' };
+    if (asset.filename) headers['Content-Disposition'] = `attachment; filename="${asset.filename}"`;
+    return new Response(request.method === 'HEAD' ? null : asset.binary ? Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0)) : asset.body, { headers });
+  },
+};
