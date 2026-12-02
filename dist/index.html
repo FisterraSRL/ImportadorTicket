@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Importador de tickets | Fisterra</title>
+  <meta name="description" content="Descargá la plantilla Excel para preparar tickets de Finnegans.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="frame topbar-content">
+      <span class="brand">Fisterra</span>
+      <span class="product">Importador de tickets</span>
+    </div>
+  </header>
+
+  <main class="frame workspace">
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Prepará tus tickets para Finnegans</h1>
+      <p>Descargá la plantilla Excel, elegí los datos que comparten todos los tickets y cargá un ticket por fila.</p>
+      <a class="download" href="./Plantilla-Tickets-Finnegans.xlsx" download="Plantilla-Tickets-Finnegans.xlsx">Descargar plantilla Excel</a>
+      <p class="file-info">Archivo .xlsx · 100 filas listas para completar</p>
+    </section>
+
+    <section class="preview" aria-labelledby="preview-title">
+      <div class="preview-top">
+        <div class="sheet-icon" aria-hidden="true"><span></span></div>
+        <h2 id="preview-title">Vista de la plantilla</h2>
+      </div>
+      <div class="sheet">
+        <h3>Cabecera del archivo</h3>
+        <ul class="fields" aria-label="Desplegables de cabecera">
+          <li>Propietario</li>
+          <li>Empresa</li>
+          <li>Responsable</li>
+        </ul>
+        <table aria-label="Columnas de ejemplo del detalle">
+          <thead><tr><th scope="col">Fecha</th><th scope="col">Título</th><th scope="col">Producto</th><th scope="col">Presupuesto</th></tr></thead>
+          <tbody aria-hidden="true">
+            <tr><td></td><td></td><td></td><td></td></tr>
+            <tr><td></td><td></td><td></td><td></td></tr>
+            <tr><td></td><td></td><td></td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="catalog-note">Podés editar las opciones de los desplegables en la hoja <strong>Catalogos</strong>.</p>
+    </section>
+  </main>
+</body>
+</html>
