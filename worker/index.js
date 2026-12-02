@@ -16,21 +16,36 @@ function fail(message, state = 'not_sent', status = 400) {
   return reply({ ok: false, state, message }, status);
 }
 
+async function exchange(url, options, timeout) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, { ...options, redirect: 'manual', signal: controller.signal });
+    return { response, text: (await response.text()).trim() };
+  } finally { clearTimeout(timer); }
+}
+
 async function signIn(env) {
   if (!env.FINNEGANS_CLIENT_ID || !env.FINNEGANS_CLIENT_SECRET) throw new Error('Faltan las credenciales de Finnegans en el servidor.');
   if (cachedToken?.until > Date.now()) return cachedToken.value;
   if (tokenRequest) return tokenRequest;
   tokenRequest = (async () => {
-    let response;
+    let response, value;
     try {
-      response = await fetch(`${FINNEGANS}/oauth/token`, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(12000),
-        headers: { Authorization: `Basic ${env.FINNEGANS_CLIENT_SECRET}` },
-        body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FINNEGANS_CLIENT_ID }),
-      });
-    } catch { throw new Error('No se pudo conectar con la autenticación de Finnegans.'); }
+      ({ response, text: value } = await exchange(`${FINNEGANS}/oauth/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${env.FINNEGANS_CLIENT_SECRET}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FINNEGANS_CLIENT_ID }).toString(),
+      }, 12000));
+    } catch (error) {
+      const detail = String(error?.message || error?.name).replaceAll(env.FINNEGANS_CLIENT_SECRET, '[secreto]').replaceAll(env.FINNEGANS_CLIENT_ID, '[cliente]').slice(0, 300);
+      console.error('Finnegans OAuth: error de transporte', detail);
+      throw new Error('No se pudo conectar con la autenticación de Finnegans.');
+    }
     if (!response.ok) throw new Error(`Finnegans rechazó la autenticación (HTTP ${response.status}).`);
-    const value = (await response.text()).trim();
     if (!/^[A-Za-z0-9._~+/=-]{1,8192}$/.test(value)) throw new Error('Finnegans devolvió un token de acceso inválido.');
     cachedToken = { value, until: Date.now() + 45 * 60 * 1000 };
     return value;
@@ -74,11 +89,10 @@ async function sendTicket(ticket, env) {
   url.searchParams.set('ACCESS_TOKEN', token);
   let response, text;
   try {
-    response = await fetch(url, {
+    ({ response, text } = await exchange(url.href, {
       method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify(ticket), redirect: 'error', signal: AbortSignal.timeout(40000),
-    });
-    text = (await response.text()).trim();
+      body: JSON.stringify(ticket),
+    }, 40000));
   } catch { return fail('Finnegans no confirmó el envío. Verificá si el ticket existe antes de reintentar.', 'uncertain', 502); }
 
   if (response.status === 401) cachedToken = null;
