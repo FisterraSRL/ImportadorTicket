@@ -163,7 +163,7 @@ export default {
     if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 });
     const asset = assets[url.pathname];
     if (!asset) return new Response(null, { status: 404 });
-    const headers = { ...securityHeaders, 'Content-Type': asset.type, 'Cache-Control': 'no-cache' };
+    const headers = { ...securityHeaders, 'Content-Type': asset.type, 'Cache-Control': url.pathname === '/' ? 'no-store' : 'no-cache' };
     if (asset.filename) headers['Content-Disposition'] = `attachment; filename="${asset.filename}"`;
     return new Response(request.method === 'HEAD' ? null : asset.binary ? Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0)) : asset.body, { headers });
   },

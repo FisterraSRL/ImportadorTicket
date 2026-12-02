@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +16,16 @@ const assets = Object.fromEntries(await Promise.all(entries.map(async ([route, f
   const body = await fs.readFile(path.join(root, 'public', file), binary ? 'base64' : 'utf8');
   return [route, { type, body, binary, filename: binary ? file : undefined }];
 })));
+const schema = assets['/schema.js'].body;
+for (const [route, asset] of Object.entries(assets)) {
+  if (!/\.(js|css)$/.test(route)) continue;
+  const hash = createHash('sha256').update(asset.body).digest('hex').slice(0, 12);
+  const versioned = route.replace(/\.(js|css)$/, `.${hash}.$1`);
+  assets['/'].body = assets['/'].body.replaceAll(`"${route}"`, `"${versioned}"`);
+  assets[versioned] = asset;
+  delete assets[route];
+}
 const server = path.join(root, 'dist', 'server');
 await fs.mkdir(server, { recursive: true });
-const schema = assets['/schema.js'].body;
 const worker = await fs.readFile(path.join(root, 'worker', 'index.js'), 'utf8');
 await fs.writeFile(path.join(server, 'index.js'), `const assets = ${JSON.stringify(assets)};\n${schema}\n${worker}`);
