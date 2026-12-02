@@ -24,24 +24,20 @@
         <legend>Datos del lote</legend>
         <div class="selectors">
           <div class="field">
-            <label for="owner-search">Buscar propietario</label>
-            <input id="owner-search" type="search" placeholder="Nombre o código" autocomplete="off" disabled>
-            <label for="owner" class="selector-label">Propietario</label>
-            <select id="owner" required disabled aria-describedby="owner-status">
-              <option value="">Cargando propietarios…</option>
-            </select>
-            <label id="manual-owner" class="extra-code" hidden>Código de propietario <input id="owner-code" autocomplete="off" maxlength="80"></label>
+            <label for="owner">Propietario</label>
+            <div class="combobox">
+              <input id="owner" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="owner-options" aria-describedby="owner-status" placeholder="Buscá por nombre o código" autocomplete="off" spellcheck="false" required disabled>
+              <ul id="owner-options" class="combobox-options" role="listbox" aria-label="Propietarios" hidden></ul>
+            </div>
             <p id="owner-status" class="note connection" role="status"></p>
             <button id="retry-owner" type="button" class="button secondary retry" hidden>Volver a cargar propietarios</button>
           </div>
           <div class="field">
-            <label for="company-search">Buscar empresa</label>
-            <input id="company-search" type="search" placeholder="Nombre o código" autocomplete="off" disabled>
-            <label for="company" class="selector-label">Empresa destino</label>
-            <select id="company" required disabled aria-describedby="company-status">
-              <option value="">Cargando empresas…</option>
-            </select>
-            <label id="manual-company" class="extra-code" hidden>Código de empresa <input id="company-code" autocomplete="off" maxlength="80"></label>
+            <label for="company">Empresa destino</label>
+            <div class="combobox">
+              <input id="company" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="company-options" aria-describedby="company-status" placeholder="Buscá por nombre o código" autocomplete="off" spellcheck="false" required disabled>
+              <ul id="company-options" class="combobox-options" role="listbox" aria-label="Empresas" hidden></ul>
+            </div>
             <p id="company-status" class="note connection" role="status"></p>
             <button id="retry-company" type="button" class="button secondary retry" hidden>Volver a cargar empresas</button>
           </div>

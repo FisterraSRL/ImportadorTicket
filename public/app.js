@@ -3,16 +3,16 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
-const manualCode = ':manual:';
-const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', prompt: 'Elegí un propietario', route: '/api/owners' };
-const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', prompt: 'Elegí una empresa', route: '/api/companies' };
+const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
+const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', route: '/api/companies' };
 const catalogs = [ownerCatalog, companyCatalog];
 for (const catalog of catalogs) {
-  catalog.select = $(catalog.id);
-  catalog.search = $(`${catalog.id}-search`);
-  catalog.code = $(`${catalog.id}-code`);
+  catalog.input = $(catalog.id);
+  catalog.list = $(`${catalog.id}-options`);
   catalog.retry = $(`retry-${catalog.id}`);
   catalog.options = [];
+  catalog.matches = [];
+  catalog.active = -1;
   catalog.loading = true;
 }
 const started = new Set();
@@ -39,28 +39,84 @@ function searchable(value) {
 }
 
 function selectedCode(catalog) {
-  return catalog.select.value === manualCode ? catalog.code.value.trim() : catalog.select.value;
+  return catalog.manual ? catalog.input.value.trim() : catalog.selected?.code;
 }
 
-function showOptions(catalog, selected = catalog.select.value) {
-  const query = searchable(catalog.search.value.trim());
-  const matches = catalog.options.filter((item) => item.search.includes(query));
-  const choices = matches.some((item) => item.code === selected) ? matches : [
-    ...catalog.options.filter((item) => item.code === selected), ...matches,
-  ];
-  catalog.select.replaceChildren(new Option(catalog.prompt, ''), ...choices.map((item) => new Option(item.label, item.code)));
-  catalog.select.value = selected;
-  const count = matches.length === 1 ? catalog.single : catalog.plural;
-  message(`${catalog.id}-status`, matches.length === 0 ? `No hay ${catalog.plural} que coincidan con la búsqueda.` : `${matches.length.toLocaleString('es-AR')} ${count} de Finnegans.`);
+function validateChoice(catalog) {
+  const needsChoice = !catalog.manual && !catalog.selected && catalog.input.value.trim();
+  catalog.input.setCustomValidity(needsChoice ? 'Elegí una opción de la lista.' : '');
+}
+
+function catalogCount(catalog, length) {
+  return `${length.toLocaleString('es-AR')} ${length === 1 ? catalog.single : catalog.plural} de Finnegans.`;
+}
+
+function closeOptions(catalog) {
+  catalog.active = -1;
+  catalog.list.hidden = true;
+  catalog.input.setAttribute('aria-expanded', 'false');
+  catalog.input.removeAttribute('aria-activedescendant');
+  if (!catalog.manual && !catalog.loading) message(`${catalog.id}-status`, catalogCount(catalog, catalog.options.length));
+}
+
+function highlightOption(catalog, index, scroll = false) {
+  catalog.list.children[catalog.active]?.removeAttribute('data-active');
+  catalog.active = index;
+  const option = catalog.list.children[index];
+  option.setAttribute('data-active', '');
+  catalog.input.setAttribute('aria-activedescendant', option.id);
+  if (scroll) option.scrollIntoView({ block: 'nearest' });
+}
+
+function showOptions(catalog) {
+  if (catalog.manual || catalog.loading) return;
+  const query = catalog.selected ? '' : searchable(catalog.input.value.trim());
+  catalog.matches = catalog.options.filter((item) => item.search.includes(query));
+  catalog.active = -1;
+  catalog.input.removeAttribute('aria-activedescendant');
+  const items = catalog.matches.map((item, i) => {
+    const option = document.createElement('li');
+    option.id = `${catalog.id}-option-${i}`;
+    option.dataset.index = i;
+    option.setAttribute('role', 'option');
+    option.setAttribute('aria-selected', String(item === catalog.selected));
+    option.textContent = item.label;
+    return option;
+  });
+  if (!items.length) {
+    const empty = document.createElement('li');
+    empty.setAttribute('role', 'presentation');
+    empty.textContent = 'Sin coincidencias';
+    items.push(empty);
+  }
+  catalog.list.replaceChildren(...items);
+  catalog.list.scrollTop = 0;
+  catalog.list.hidden = false;
+  catalog.input.setAttribute('aria-expanded', 'true');
+  const length = catalog.matches.length;
+  message(`${catalog.id}-status`, length ? catalogCount(catalog, length) : `No hay ${catalog.plural} que coincidan con la búsqueda.`);
+  if (query && length === 1) highlightOption(catalog, 0);
+}
+
+function chooseOption(catalog, index) {
+  const option = catalog.matches[index];
+  if (!option) return;
+  const changed = selectedCode(catalog) !== option.code;
+  catalog.selected = option;
+  catalog.input.value = option.label;
+  validateChoice(catalog);
+  closeOptions(catalog);
+  if (changed) resetReview();
 }
 
 async function loadCatalog(catalog) {
   catalog.loading = true;
+  catalog.input.disabled = true;
   catalog.retry.hidden = true;
   $('review-excel').disabled = true;
   const statusId = `${catalog.id}-status`;
-  const manual = $(`manual-${catalog.id}`);
   message(statusId, `Consultando ${catalog.plural} en Finnegans…`);
+  const previous = selectedCode(catalog);
   try {
     const response = await fetch(catalog.route);
     const result = await response.json();
@@ -70,31 +126,64 @@ async function loadCatalog(catalog) {
       const label = name && name !== code ? `${name} (${code})` : code;
       return { code, label, search: searchable(label) };
     });
-    const previous = selectedCode(catalog);
-    const selected = catalog.options.some((item) => item.code === previous) ? previous : '';
-    showOptions(catalog, selected);
-    manual.hidden = true;
-    catalog.code.required = false;
-    if (previous !== selected) resetReview();
-    catalog.search.disabled = false;
+    catalog.manual = false;
+    catalog.selected = catalog.options.find((item) => item.code === previous);
+    if (catalog.selected) catalog.input.value = catalog.selected.label;
+    if (previous !== selectedCode(catalog)) resetReview();
+    catalog.input.placeholder = 'Buscá por nombre o código';
+    catalog.input.setAttribute('aria-autocomplete', 'list');
+    message(statusId, catalogCount(catalog, catalog.options.length));
   } catch (error) {
-    catalog.select.replaceChildren(new Option('Ingreso manual de código', manualCode));
-    catalog.select.value = manualCode;
-    manual.hidden = false;
-    catalog.code.required = true;
-    message(statusId, `${error.message} Podés ingresar el código de ${catalog.single}.`, true);
+    catalog.manual = true;
+    catalog.selected = undefined;
+    catalog.input.value = previous ?? '';
+    catalog.input.placeholder = 'Ingresá el código';
+    catalog.input.setAttribute('aria-autocomplete', 'none');
+    closeOptions(catalog);
+    message(statusId, `${error.message} Ingresá el código en este campo.`, true);
     catalog.retry.hidden = false;
   } finally {
     catalog.loading = false;
-    catalog.select.disabled = false;
+    catalog.input.disabled = false;
+    validateChoice(catalog);
     $('review-excel').disabled = catalogs.some((item) => item.loading);
   }
 }
 
 for (const catalog of catalogs) {
-  catalog.search.addEventListener('input', (event) => {
-    event.stopPropagation();
+  catalog.input.addEventListener('focus', () => {
+    if (catalog.selected) catalog.input.select();
     showOptions(catalog);
+  });
+  catalog.input.addEventListener('click', () => { if (catalog.list.hidden) showOptions(catalog); });
+  catalog.input.addEventListener('input', () => {
+    catalog.selected = undefined;
+    validateChoice(catalog);
+    showOptions(catalog);
+  });
+  catalog.input.addEventListener('blur', () => closeOptions(catalog));
+  catalog.input.addEventListener('keydown', (event) => {
+    if (catalog.manual || catalog.loading || event.isComposing) return;
+    if (event.key === 'Escape' && !catalog.list.hidden) {
+      event.preventDefault();
+      closeOptions(catalog);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (catalog.list.hidden) showOptions(catalog);
+      const length = catalog.matches.length;
+      if (!length) return;
+      const down = event.key === 'ArrowDown';
+      const index = catalog.active < 0 ? (down ? 0 : length - 1) : (catalog.active + (down ? 1 : -1) + length) % length;
+      highlightOption(catalog, index, true);
+    } else if (event.key === 'Enter' && !catalog.list.hidden) {
+      event.preventDefault();
+      chooseOption(catalog, catalog.active);
+    }
+  });
+  catalog.list.addEventListener('mousedown', (event) => event.preventDefault());
+  catalog.list.addEventListener('click', (event) => {
+    const option = event.target.closest('[data-index]');
+    if (option) chooseOption(catalog, Number(option.dataset.index));
   });
   catalog.retry.addEventListener('click', () => loadCatalog(catalog));
   loadCatalog(catalog);

@@ -20,10 +20,15 @@ fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: .9rem; }
 .selectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.15rem; }
 .field label { display: block; font-weight: 650; margin-bottom: .35rem; }
-.field input, .field select { display: block; width: 100%; min-height: 2.72rem; padding: .48rem .65rem; border: 1px solid #9fb6ab; border-radius: .4rem; background: #fff; color: inherit; font: inherit; }
-.field select { appearance: none; padding-right: 2rem; background: linear-gradient(45deg, transparent 50%, #3e6857 50%) right .95rem center / .38rem .38rem no-repeat, linear-gradient(135deg, #3e6857 50%, transparent 50%) right .57rem center / .38rem .38rem no-repeat, #fff; }
-.extra-code { margin-top: .55rem; }
-.extra-code input { margin-top: .35rem; }
+.field input { display: block; width: 100%; min-height: 2.72rem; padding: .48rem .65rem; border: 1px solid #9fb6ab; border-radius: .4rem; background: #fff; color: inherit; font: inherit; }
+.combobox { position: relative; }
+.combobox input { padding-right: 2rem; }
+.combobox:has(input[aria-autocomplete="list"])::after { content: ''; position: absolute; top: 1rem; right: .85rem; width: .47rem; height: .47rem; border: solid #3e6857; border-width: 0 2px 2px 0; rotate: 45deg; pointer-events: none; }
+.combobox-options { position: absolute; z-index: 2; inset: calc(100% + .3rem) 0 auto; margin: 0; padding: .25rem; max-height: 15rem; overflow: auto; list-style: none; background: #fff; border: 1px solid #9fb6ab; border-radius: .4rem; box-shadow: 0 .35rem 1.25rem #153d2f22; }
+.combobox-options li { padding: .45rem .55rem; border-radius: .25rem; overflow-wrap: anywhere; }
+.combobox-options [role="option"] { cursor: pointer; }
+.combobox-options [role="option"]:hover, .combobox-options [data-active] { background: #e2f2e9; }
+.combobox-options [aria-selected="true"] { font-weight: 700; }
 .upload { padding: 1rem 1.15rem; margin-bottom: 1rem; border: 1px dashed #94b1a4; border-radius: .55rem; background: #f6faf8; }
 .upload input { border: 0; padding: .2rem 0; background: transparent; }
 input::file-selector-button { padding: .45rem .65rem; margin-right: .6rem; border: 1px solid #b2c9be; border-radius: .35rem; background: #fff; color: #17342b; font: inherit; cursor: pointer; }
@@ -36,7 +41,6 @@ input::file-selector-button { padding: .45rem .65rem; margin-right: .6rem; borde
 :focus-visible { outline: 3px solid #16805a; outline-offset: 3px; }
 .note { color: #40594f; font-size: .92rem; }
 .connection { margin-top: .7rem; }
-.field .selector-label { margin-top: .65rem; }
 .retry { margin-top: .55rem; }
 .message:not(:empty) { margin-top: .8rem; font-weight: 650; }
 .errors, [data-tone="error"] { color: #9c2b25; }
