@@ -1,4 +1,8 @@
 const FINNEGANS = 'https://api.finneg.com/api';
+const catalogRoutes = {
+  '/api/owners': { resource: 'FisPersona', label: 'propietarios' },
+  '/api/companies': { resource: 'empresaSucursal', label: 'empresas' },
+};
 let cachedToken;
 
 const securityHeaders = {
@@ -48,34 +52,34 @@ async function signIn(env) {
   return value;
 }
 
-async function listOwners(env) {
+async function listCatalog({ resource, label }, env) {
   let token;
   try { token = await signIn(env); }
   catch (error) { return fail(error.message, 'not_sent', 503); }
 
   // Omitting updatedSince requests the complete catalog, including older records.
-  const url = new URL(`${FINNEGANS}/FisPersona/list`);
+  const url = new URL(`${FINNEGANS}/${resource}/list`);
   url.searchParams.set('ACCESS_TOKEN', token);
   let response, text;
   try { ({ response, text } = await exchange(url.href, { method: 'GET' }, 25000)); }
-  catch { return fail('No se pudo conectar con el catálogo de propietarios de Finnegans.', 'not_sent', 502); }
+  catch { return fail(`No se pudo conectar con el catálogo de ${label} de Finnegans.`, 'not_sent', 502); }
   if (response.status === 401) cachedToken = null;
-  if (!response.ok) return fail(`Finnegans no devolvió los propietarios (HTTP ${response.status}).`, 'not_sent', 502);
+  if (!response.ok) return fail(`Finnegans no devolvió el catálogo de ${label} (HTTP ${response.status}).`, 'not_sent', 502);
 
-  let people;
-  try { people = JSON.parse(text); } catch {}
-  if (!Array.isArray(people)) return fail('Finnegans devolvió un formato de catálogo inesperado.', 'not_sent', 502);
+  let records;
+  try { records = JSON.parse(text); } catch {}
+  if (!Array.isArray(records)) return fail('Finnegans devolvió un formato de catálogo inesperado.', 'not_sent', 502);
 
-  const owners = new Map();
-  for (const person of people) {
-    const code = typeof person?.codigo === 'string' ? person.codigo.trim() : '';
+  const unique = new Map();
+  for (const record of records) {
+    const code = typeof record?.codigo === 'string' ? record.codigo.trim() : '';
     if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(code)) continue;
-    const name = typeof person.nombre === 'string' ? person.nombre.trim() : '';
-    if (!owners.has(code) || (!owners.get(code).name && name)) owners.set(code, { code, name });
+    const name = typeof record.nombre === 'string' ? record.nombre.trim() : '';
+    if (!unique.has(code) || (!unique.get(code).name && name)) unique.set(code, { code, name });
   }
   const collator = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
-  const options = [...owners.values()].sort((a, b) => collator.compare(a.name || a.code, b.name || b.code) || collator.compare(a.code, b.code));
-  return reply({ ok: true, owners: options });
+  const options = [...unique.values()].sort((a, b) => collator.compare(a.name || a.code, b.name || b.code) || collator.compare(a.code, b.code));
+  return reply({ ok: true, options });
 }
 
 async function readPayload(request) {
@@ -144,9 +148,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       if (!request.headers.get('oai-authenticated-user-id')) return fail('Iniciá sesión para usar el importador.', 'not_sent', 401);
-      if (url.pathname === '/api/owners') {
+      if (Object.hasOwn(catalogRoutes, url.pathname)) {
         if (request.method !== 'GET') return fail('Método no permitido.', 'not_sent', 405);
-        return listOwners(env);
+        return listCatalog(catalogRoutes[url.pathname], env);
       }
       if (request.method === 'GET' && url.pathname === '/api/connection') {
         try { await signIn(env); return reply({ ok: true }); }

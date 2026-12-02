@@ -3,11 +3,19 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
-const owner = $('owner');
-const ownerSearch = $('owner-search');
-const retryOwners = $('retry-owners');
+const manualCode = ':manual:';
+const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', prompt: 'Elegí un propietario', route: '/api/owners' };
+const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', prompt: 'Elegí una empresa', route: '/api/companies' };
+const catalogs = [ownerCatalog, companyCatalog];
+for (const catalog of catalogs) {
+  catalog.select = $(catalog.id);
+  catalog.search = $(`${catalog.id}-search`);
+  catalog.code = $(`${catalog.id}-code`);
+  catalog.retry = $(`retry-${catalog.id}`);
+  catalog.options = [];
+  catalog.loading = true;
+}
 const started = new Set();
-let owners = [];
 let pending;
 let sending = false;
 
@@ -17,9 +25,6 @@ function message(id, text, error = false) {
 }
 
 function resetReview() {
-  const other = $('company').value === 'other';
-  $('other-company').hidden = !other;
-  $('company-code').required = other;
   pending = null;
   review.hidden = true;
   $('validation-errors').hidden = true;
@@ -33,47 +38,67 @@ function searchable(value) {
   return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-function showOwners() {
-  const selected = owner.value;
-  const query = searchable(ownerSearch.value.trim());
-  const matches = owners.filter((person) => person.search.includes(query));
-  const choices = matches.some((person) => person.code === selected) ? matches : [
-    ...owners.filter((person) => person.code === selected), ...matches,
-  ];
-  owner.replaceChildren(new Option('Elegí un propietario', ''), ...choices.map((person) => new Option(person.label, person.code)));
-  owner.value = selected;
-  message('owner-status', matches.length === 0 ? 'No hay propietarios que coincidan con la búsqueda.' : `${matches.length.toLocaleString('es-AR')} ${matches.length === 1 ? 'propietario' : 'propietarios'} de Finnegans.`);
+function selectedCode(catalog) {
+  return catalog.select.value === manualCode ? catalog.code.value.trim() : catalog.select.value;
 }
 
-async function loadOwners() {
-  retryOwners.hidden = true;
-  message('owner-status', 'Consultando propietarios en Finnegans…');
+function showOptions(catalog, selected = catalog.select.value) {
+  const query = searchable(catalog.search.value.trim());
+  const matches = catalog.options.filter((item) => item.search.includes(query));
+  const choices = matches.some((item) => item.code === selected) ? matches : [
+    ...catalog.options.filter((item) => item.code === selected), ...matches,
+  ];
+  catalog.select.replaceChildren(new Option(catalog.prompt, ''), ...choices.map((item) => new Option(item.label, item.code)));
+  catalog.select.value = selected;
+  const count = matches.length === 1 ? catalog.single : catalog.plural;
+  message(`${catalog.id}-status`, matches.length === 0 ? `No hay ${catalog.plural} que coincidan con la búsqueda.` : `${matches.length.toLocaleString('es-AR')} ${count} de Finnegans.`);
+}
+
+async function loadCatalog(catalog) {
+  catalog.loading = true;
+  catalog.retry.hidden = true;
+  $('review-excel').disabled = true;
+  const statusId = `${catalog.id}-status`;
+  const manual = $(`manual-${catalog.id}`);
+  message(statusId, `Consultando ${catalog.plural} en Finnegans…`);
   try {
-    const response = await fetch('/api/owners');
+    const response = await fetch(catalog.route);
     const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.message || 'No se pudo cargar el catálogo de propietarios.');
-    if (!result.owners.length) throw new Error('Finnegans no devolvió propietarios disponibles.');
-    owners = result.owners.map(({ code, name }) => {
+    if (!response.ok || !result.ok) throw new Error(result.message || `No se pudo cargar el catálogo de ${catalog.plural}.`);
+    if (!result.options.length) throw new Error(`Finnegans no devolvió ${catalog.plural} para seleccionar.`);
+    catalog.options = result.options.map(({ code, name }) => {
       const label = name && name !== code ? `${name} (${code})` : code;
       return { code, label, search: searchable(label) };
     });
-    showOwners();
-    owner.disabled = false;
-    ownerSearch.disabled = false;
-    $('review-excel').disabled = false;
+    const previous = selectedCode(catalog);
+    const selected = catalog.options.some((item) => item.code === previous) ? previous : '';
+    showOptions(catalog, selected);
+    manual.hidden = true;
+    catalog.code.required = false;
+    if (previous !== selected) resetReview();
+    catalog.search.disabled = false;
   } catch (error) {
-    owner.replaceChildren(new Option('Propietarios no disponibles', ''));
-    message('owner-status', error.message, true);
-    retryOwners.hidden = false;
+    catalog.select.replaceChildren(new Option('Ingreso manual de código', manualCode));
+    catalog.select.value = manualCode;
+    manual.hidden = false;
+    catalog.code.required = true;
+    message(statusId, `${error.message} Podés ingresar el código de ${catalog.single}.`, true);
+    catalog.retry.hidden = false;
+  } finally {
+    catalog.loading = false;
+    catalog.select.disabled = false;
+    $('review-excel').disabled = catalogs.some((item) => item.loading);
   }
 }
 
-ownerSearch.addEventListener('input', (event) => {
-  event.stopPropagation();
-  showOwners();
-});
-retryOwners.addEventListener('click', loadOwners);
-loadOwners();
+for (const catalog of catalogs) {
+  catalog.search.addEventListener('input', (event) => {
+    event.stopPropagation();
+    showOptions(catalog);
+  });
+  catalog.retry.addEventListener('click', () => loadCatalog(catalog));
+  loadCatalog(catalog);
+}
 
 function elements(element, tag) {
   return [...element.getElementsByTagNameNS('*', tag)];
@@ -195,8 +220,8 @@ form.addEventListener('submit', async (event) => {
   settings.disabled = true;
   try {
     if (!file?.name.toLowerCase().endsWith('.xlsx') || file.size > 5_000_000) throw new Error('Elegí un archivo .xlsx de hasta 5 MB.');
-    const ownerCode = normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, owner.value);
-    const company = normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, $('company').value === 'other' ? $('company-code').value : $('company').value);
+    const ownerCode = normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, selectedCode(ownerCatalog));
+    const company = normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, selectedCode(companyCatalog));
     const bytes = await file.arrayBuffer();
     const { tickets, errors } = await readWorkbook(bytes, ownerCode, company);
     if (errors.length) {

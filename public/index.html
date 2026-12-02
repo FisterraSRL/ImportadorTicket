@@ -26,21 +26,24 @@
           <div class="field">
             <label for="owner-search">Buscar propietario</label>
             <input id="owner-search" type="search" placeholder="Nombre o código" autocomplete="off" disabled>
-            <label for="owner" class="owner-label">Propietario</label>
+            <label for="owner" class="selector-label">Propietario</label>
             <select id="owner" required disabled aria-describedby="owner-status">
               <option value="">Cargando propietarios…</option>
             </select>
+            <label id="manual-owner" class="extra-code" hidden>Código de propietario <input id="owner-code" autocomplete="off" maxlength="80"></label>
             <p id="owner-status" class="note connection" role="status"></p>
-            <button id="retry-owners" type="button" class="button secondary retry" hidden>Volver a cargar propietarios</button>
+            <button id="retry-owner" type="button" class="button secondary retry" hidden>Volver a cargar propietarios</button>
           </div>
           <div class="field">
-            <label for="company">Empresa destino</label>
-            <select id="company" required>
-              <option value="">Elegí una empresa</option>
-              <option value="EMPRE01">EMPRE01</option>
-              <option value="other">Ingresar otro código…</option>
+            <label for="company-search">Buscar empresa</label>
+            <input id="company-search" type="search" placeholder="Nombre o código" autocomplete="off" disabled>
+            <label for="company" class="selector-label">Empresa destino</label>
+            <select id="company" required disabled aria-describedby="company-status">
+              <option value="">Cargando empresas…</option>
             </select>
-            <label id="other-company" class="extra-code" hidden>Código de empresa <input id="company-code" autocomplete="off" maxlength="80"></label>
+            <label id="manual-company" class="extra-code" hidden>Código de empresa <input id="company-code" autocomplete="off" maxlength="80"></label>
+            <p id="company-status" class="note connection" role="status"></p>
+            <button id="retry-company" type="button" class="button secondary retry" hidden>Volver a cargar empresas</button>
           </div>
         </div>
         <div class="upload field">

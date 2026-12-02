@@ -36,7 +36,7 @@ input::file-selector-button { padding: .45rem .65rem; margin-right: .6rem; borde
 :focus-visible { outline: 3px solid #16805a; outline-offset: 3px; }
 .note { color: #40594f; font-size: .92rem; }
 .connection { margin-top: .7rem; }
-.field .owner-label { margin-top: .65rem; }
+.field .selector-label { margin-top: .65rem; }
 .retry { margin-top: .55rem; }
 .message:not(:empty) { margin-top: .8rem; font-weight: 650; }
 .errors, [data-tone="error"] { color: #9c2b25; }
