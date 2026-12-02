@@ -3,7 +3,11 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
+const owner = $('owner');
+const ownerSearch = $('owner-search');
+const retryOwners = $('retry-owners');
 const started = new Set();
+let owners = [];
 let pending;
 let sending = false;
 
@@ -12,16 +16,10 @@ function message(id, text, error = false) {
   $(id).dataset.tone = error ? 'error' : '';
 }
 
-function selected(id) {
-  return $(id).value === 'other' ? $(`${id}-code`).value : $(id).value;
-}
-
 function resetReview() {
-  for (const id of ['owner', 'company']) {
-    const other = $(id).value === 'other';
-    $(`other-${id}`).hidden = !other;
-    $(`${id}-code`).required = other;
-  }
+  const other = $('company').value === 'other';
+  $('other-company').hidden = !other;
+  $('company-code').required = other;
   pending = null;
   review.hidden = true;
   $('validation-errors').hidden = true;
@@ -31,9 +29,51 @@ function resetReview() {
 settings.addEventListener('input', resetReview);
 window.addEventListener('beforeunload', (event) => { if (sending) event.preventDefault(); });
 
-fetch('/api/connection').then((response) => response.json()).then((result) => {
-  message('connection', result.ok ? 'Conexión con Finnegans disponible.' : result.message, !result.ok);
-}).catch(() => message('connection', 'No se pudo verificar la conexión con Finnegans.', true));
+function searchable(value) {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
+function showOwners() {
+  const selected = owner.value;
+  const query = searchable(ownerSearch.value.trim());
+  const matches = owners.filter((person) => person.search.includes(query));
+  const choices = matches.some((person) => person.code === selected) ? matches : [
+    ...owners.filter((person) => person.code === selected), ...matches,
+  ];
+  owner.replaceChildren(new Option('Elegí un propietario', ''), ...choices.map((person) => new Option(person.label, person.code)));
+  owner.value = selected;
+  message('owner-status', matches.length === 0 ? 'No hay propietarios que coincidan con la búsqueda.' : `${matches.length.toLocaleString('es-AR')} ${matches.length === 1 ? 'propietario' : 'propietarios'} de Finnegans.`);
+}
+
+async function loadOwners() {
+  retryOwners.hidden = true;
+  message('owner-status', 'Consultando propietarios en Finnegans…');
+  try {
+    const response = await fetch('/api/owners');
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.message || 'No se pudo cargar el catálogo de propietarios.');
+    if (!result.owners.length) throw new Error('Finnegans no devolvió propietarios disponibles.');
+    owners = result.owners.map(({ code, name }) => {
+      const label = name && name !== code ? `${name} (${code})` : code;
+      return { code, label, search: searchable(label) };
+    });
+    showOwners();
+    owner.disabled = false;
+    ownerSearch.disabled = false;
+    $('review-excel').disabled = false;
+  } catch (error) {
+    owner.replaceChildren(new Option('Propietarios no disponibles', ''));
+    message('owner-status', error.message, true);
+    retryOwners.hidden = false;
+  }
+}
+
+ownerSearch.addEventListener('input', (event) => {
+  event.stopPropagation();
+  showOwners();
+});
+retryOwners.addEventListener('click', loadOwners);
+loadOwners();
 
 function elements(element, tag) {
   return [...element.getElementsByTagNameNS('*', tag)];
@@ -155,10 +195,10 @@ form.addEventListener('submit', async (event) => {
   settings.disabled = true;
   try {
     if (!file?.name.toLowerCase().endsWith('.xlsx') || file.size > 5_000_000) throw new Error('Elegí un archivo .xlsx de hasta 5 MB.');
-    const owner = normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, selected('owner'));
-    const company = normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, selected('company'));
+    const ownerCode = normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, owner.value);
+    const company = normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, $('company').value === 'other' ? $('company-code').value : $('company').value);
     const bytes = await file.arrayBuffer();
-    const { tickets, errors } = await readWorkbook(bytes, owner, company);
+    const { tickets, errors } = await readWorkbook(bytes, ownerCode, company);
     if (errors.length) {
       const list = $('validation-errors');
       list.replaceChildren(...errors.map((error) => {
@@ -172,10 +212,10 @@ form.addEventListener('submit', async (event) => {
     }
     if (!tickets.length) throw new Error('El Excel no contiene tickets para enviar.');
     const digest = await crypto.subtle.digest('SHA-256', bytes);
-    const key = `${owner}/${company}/${[...new Uint8Array(digest)].join('.')}`;
-    pending = { owner, company, filename: file.name, tickets, key };
+    const key = `${ownerCode}/${company}/${[...new Uint8Array(digest)].join('.')}`;
+    pending = { owner: ownerCode, company, filename: file.name, tickets, key };
     renderTickets(tickets);
-    $('summary').textContent = `${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'} · Propietario ${owner} · Empresa ${company}`;
+    $('summary').textContent = `${tickets.length} ${tickets.length === 1 ? 'ticket' : 'tickets'} · Propietario ${ownerCode} · Empresa ${company}`;
     send.disabled = started.has(key);
     message('send-message', send.disabled ? 'Ya se inició un envío para este archivo y destino en esta pestaña. Revisá el resultado antes de volver a importar.' : '', send.disabled);
     $('report').hidden = true;

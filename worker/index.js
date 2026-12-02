@@ -1,6 +1,5 @@
 const FINNEGANS = 'https://api.finneg.com/api';
 let cachedToken;
-let tokenRequest;
 
 const securityHeaders = {
   'X-Content-Type-Options': 'nosniff',
@@ -28,30 +27,55 @@ async function exchange(url, options, timeout) {
 async function signIn(env) {
   if (!env.FINNEGANS_CLIENT_ID || !env.FINNEGANS_CLIENT_SECRET) throw new Error('Faltan las credenciales de Finnegans en el servidor.');
   if (cachedToken?.until > Date.now()) return cachedToken.value;
-  if (tokenRequest) return tokenRequest;
-  tokenRequest = (async () => {
-    let response, value;
-    try {
-      ({ response, text: value } = await exchange(`${FINNEGANS}/oauth/token`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${env.FINNEGANS_CLIENT_SECRET}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FINNEGANS_CLIENT_ID }).toString(),
-      }, 12000));
-    } catch (error) {
-      const detail = String(error?.message || error?.name).replaceAll(env.FINNEGANS_CLIENT_SECRET, '[secreto]').replaceAll(env.FINNEGANS_CLIENT_ID, '[cliente]').slice(0, 300);
-      console.error('Finnegans OAuth: error de transporte', detail);
-      throw new Error('No se pudo conectar con la autenticación de Finnegans.');
-    }
-    if (!response.ok) throw new Error(`Finnegans rechazó la autenticación (HTTP ${response.status}).`);
-    if (!/^[A-Za-z0-9._~+/=-]{1,8192}$/.test(value)) throw new Error('Finnegans devolvió un token de acceso inválido.');
-    cachedToken = { value, until: Date.now() + 45 * 60 * 1000 };
-    return value;
-  })();
-  try { return await tokenRequest; }
-  finally { tokenRequest = null; }
+  let response, value;
+  try {
+    ({ response, text: value } = await exchange(`${FINNEGANS}/oauth/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${env.FINNEGANS_CLIENT_SECRET}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: env.FINNEGANS_CLIENT_ID }).toString(),
+    }, 12000));
+  } catch (error) {
+    const detail = String(error?.message || error?.name).replaceAll(env.FINNEGANS_CLIENT_SECRET, '[secreto]').replaceAll(env.FINNEGANS_CLIENT_ID, '[cliente]').slice(0, 300);
+    console.error('Finnegans OAuth: error de transporte', detail);
+    throw new Error('No se pudo conectar con la autenticación de Finnegans.');
+  }
+  if (!response.ok) throw new Error(`Finnegans rechazó la autenticación (HTTP ${response.status}).`);
+  if (!/^[A-Za-z0-9._~+/=-]{1,8192}$/.test(value)) throw new Error('Finnegans devolvió un token de acceso inválido.');
+  cachedToken = { value, until: Date.now() + 45 * 60 * 1000 };
+  return value;
+}
+
+async function listOwners(env) {
+  let token;
+  try { token = await signIn(env); }
+  catch (error) { return fail(error.message, 'not_sent', 503); }
+
+  // Omitting updatedSince requests the complete catalog, including older records.
+  const url = new URL(`${FINNEGANS}/FisPersona/list`);
+  url.searchParams.set('ACCESS_TOKEN', token);
+  let response, text;
+  try { ({ response, text } = await exchange(url.href, { method: 'GET' }, 25000)); }
+  catch { return fail('No se pudo conectar con el catálogo de propietarios de Finnegans.', 'not_sent', 502); }
+  if (response.status === 401) cachedToken = null;
+  if (!response.ok) return fail(`Finnegans no devolvió los propietarios (HTTP ${response.status}).`, 'not_sent', 502);
+
+  let people;
+  try { people = JSON.parse(text); } catch {}
+  if (!Array.isArray(people)) return fail('Finnegans devolvió un formato de catálogo inesperado.', 'not_sent', 502);
+
+  const owners = new Map();
+  for (const person of people) {
+    const code = typeof person?.codigo === 'string' ? person.codigo.trim() : '';
+    if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(code)) continue;
+    const name = typeof person.nombre === 'string' ? person.nombre.trim() : '';
+    if (!owners.has(code) || (!owners.get(code).name && name)) owners.set(code, { code, name });
+  }
+  const collator = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
+  const options = [...owners.values()].sort((a, b) => collator.compare(a.name || a.code, b.name || b.code) || collator.compare(a.code, b.code));
+  return reply({ ok: true, owners: options });
 }
 
 async function readPayload(request) {
@@ -120,6 +144,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       if (!request.headers.get('oai-authenticated-user-id')) return fail('Iniciá sesión para usar el importador.', 'not_sent', 401);
+      if (url.pathname === '/api/owners') {
+        if (request.method !== 'GET') return fail('Método no permitido.', 'not_sent', 405);
+        return listOwners(env);
+      }
       if (request.method === 'GET' && url.pathname === '/api/connection') {
         try { await signIn(env); return reply({ ok: true }); }
         catch (error) { return fail(error.message, 'not_sent', 503); }

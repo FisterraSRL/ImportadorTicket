@@ -24,13 +24,14 @@
         <legend>Datos del lote</legend>
         <div class="selectors">
           <div class="field">
-            <label for="owner">Propietario</label>
-            <select id="owner" required>
-              <option value="">Elegí un propietario</option>
-              <option value="GNZL_G">Gonzalo Gimenez (GNZL_G)</option>
-              <option value="other">Ingresar otro código…</option>
+            <label for="owner-search">Buscar propietario</label>
+            <input id="owner-search" type="search" placeholder="Nombre o código" autocomplete="off" disabled>
+            <label for="owner" class="owner-label">Propietario</label>
+            <select id="owner" required disabled aria-describedby="owner-status">
+              <option value="">Cargando propietarios…</option>
             </select>
-            <label id="other-owner" class="extra-code" hidden>Código de propietario <input id="owner-code" autocomplete="off" maxlength="80"></label>
+            <p id="owner-status" class="note connection" role="status"></p>
+            <button id="retry-owners" type="button" class="button secondary retry" hidden>Volver a cargar propietarios</button>
           </div>
           <div class="field">
             <label for="company">Empresa destino</label>
@@ -47,8 +48,7 @@
           <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="file-help">
           <p id="file-help" class="note">Usá la hoja <strong>Tickets</strong> de la plantilla. Hasta 200 tickets por archivo.</p>
         </div>
-        <button class="button secondary" type="submit">Revisar Excel</button>
-        <p id="connection" class="note connection" role="status"></p>
+        <button id="review-excel" class="button secondary" type="submit" disabled>Revisar Excel</button>
       </fieldset>
       <p id="review-message" class="message" role="status"></p>
       <ul id="validation-errors" class="errors" hidden></ul>
