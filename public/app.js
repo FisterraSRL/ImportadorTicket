@@ -3,9 +3,8 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
-const accessForm = $('api-access');
-const requiresAccessKey = !accessForm.hidden;
-let accessKey;
+const requiresFinnegansFrame = document.body.hasAttribute('data-finnegans-frame');
+const accessKey = requiresFinnegansFrame ? getFrameAccessKey() : null;
 for (const [field, value] of Object.entries(transactionCodes)) $(field).value = value;
 const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
 const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', route: '/api/companies' };
@@ -34,28 +33,30 @@ function apiFetch(path, options = {}) {
   return fetch(path, { ...options, headers });
 }
 
-if (requiresAccessKey) {
-  settings.disabled = true;
-  accessForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const input = $('api-access-key');
-    const submit = accessForm.querySelector('button[type="submit"]');
-    submit.disabled = true;
-    try {
-      const entered = input.value;
-      const response = await fetch('/api/access', { headers: { Authorization: `Bearer ${entered}` } });
-      if (!response.ok) throw new Error((await response.json()).message || 'No se pudo validar la clave.');
-      accessKey = entered;
-      input.value = '';
-      accessForm.hidden = true;
-      settings.disabled = false;
-      for (const catalog of catalogs) loadCatalog(catalog);
-    } catch (error) {
-      message('api-access-status', error.message, true);
-    } finally {
-      submit.disabled = false;
+function getFrameAccessKey() {
+  const key = new URLSearchParams(window.location.hash.slice(1)).get('access');
+  return window.parent !== window && /^[A-Za-z0-9_-]{24,128}$/.test(key ?? '') ? key : null;
+}
+
+async function initializeCatalogs() {
+  if (requiresFinnegansFrame) {
+    settings.disabled = true;
+    if (!accessKey) {
+      message('frame-status', 'Abrí el importador desde el menú de Finnegans.');
+      return;
     }
-  });
+    message('frame-status', 'Validando el acceso desde Finnegans…');
+    try {
+      const response = await apiFetch('/api/access');
+      if (!response.ok) throw new Error((await response.json()).message || 'No se pudo habilitar el importador.');
+    } catch (error) {
+      message('frame-status', error.message, true);
+      return;
+    }
+    settings.disabled = false;
+    message('frame-status', '');
+  }
+  for (const catalog of catalogs) loadCatalog(catalog);
 }
 
 function resetReview() {
@@ -220,8 +221,9 @@ for (const catalog of catalogs) {
     if (option) chooseOption(catalog, Number(option.dataset.index));
   });
   catalog.retry.addEventListener('click', () => loadCatalog(catalog));
-  if (!requiresAccessKey) loadCatalog(catalog);
 }
+
+initializeCatalogs();
 
 function elements(element, tag) {
   return [...element.getElementsByTagNameNS('*', tag)];

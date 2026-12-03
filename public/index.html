@@ -23,14 +23,6 @@
       <a class="button secondary" href="/Plantilla-Tickets-Finnegans.xlsx" download>Descargar plantilla Excel</a>
     </div>
 
-    <form id="api-access" hidden class="card">
-      <div class="field">
-        <label for="api-access-key">Clave del importador</label>
-        <input id="api-access-key" type="password" autocomplete="off" required pattern="[A-Za-z0-9_\-]{24,128}">
-      </div>
-      <button class="button primary retry" type="submit">Acceder</button>
-      <p id="api-access-status" class="message" role="status"></p>
-    </form>
     <form id="import-form" class="card">
       <fieldset id="file-settings">
         <legend>Datos del lote</legend>
@@ -72,6 +64,7 @@
         <button id="review-excel" class="button primary" type="submit" disabled>Revisar Excel</button>
       </fieldset>
       <p id="review-message" class="message" role="status"></p>
+      <p id="frame-status" class="message" role="status"></p>
       <ul id="validation-errors" class="errors" hidden></ul>
     </form>
 
