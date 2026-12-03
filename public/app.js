@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const form = $('import-form');
 const settings = $('file-settings');
-const review = $('review');
+const emptyReview = $('review-empty');
 const send = $('send');
 for (const [field, value] of Object.entries(transactionCodes)) $(field).value = value;
 const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
@@ -27,9 +27,14 @@ function message(id, text, error = false) {
 
 function resetReview() {
   pending = null;
-  review.hidden = true;
+  $('rows').replaceChildren();
+  emptyReview.hidden = false;
+  $('summary').textContent = '';
+  send.disabled = true;
+  $('report').hidden = true;
   $('validation-errors').hidden = true;
   message('review-message', '');
+  message('send-message', '');
 }
 
 settings.addEventListener('input', resetReview);
@@ -375,7 +380,7 @@ form.addEventListener('submit', async (event) => {
     send.disabled = started.has(key);
     message('send-message', send.disabled ? 'Ya se inició un envío para este archivo y destino en esta pestaña. Revisá el resultado antes de volver a importar.' : '', send.disabled);
     $('report').hidden = true;
-    review.hidden = false;
+    emptyReview.hidden = true;
     message('review-message', 'Excel validado. Revisá la vista previa.');
   } catch (error) { message('review-message', error.message, true); }
   finally { settings.disabled = false; }
