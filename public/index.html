@@ -11,12 +11,17 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="frame topbar-content"><span class="brand">Fisterra</span><h1>Importar tickets a Finnegans</h1></div>
+    <div class="frame topbar-content"><span class="brand">Fisterra</span><span class="product">Importador de tickets</span></div>
   </header>
   <main class="frame workspace">
-    <form id="import-form" class="batch">
+    <div class="heading">
+      <div><h1>Importar tickets a Finnegans</h1><p>Elegí el destino, cargá el Excel y revisá los tickets antes de enviarlos.</p></div>
+      <a class="button secondary" href="/Plantilla-Tickets-Finnegans.xlsx" download>Descargar plantilla Excel</a>
+    </div>
+
+    <form id="import-form" class="card">
       <fieldset id="file-settings">
-        <legend>Parámetros del lote</legend>
+        <legend>Datos del lote</legend>
         <div class="selectors">
           <div class="field">
             <label for="owner">Propietario</label>
@@ -37,7 +42,7 @@
             <button id="retry-company" type="button" class="button secondary retry" hidden>Volver a cargar empresas</button>
           </div>
         </div>
-        <div class="selectors transaction-codes">
+        <div class="selectors">
           <div class="field">
             <label for="TransaccionSubtipoCodigo">Subtipo de transacción</label>
             <input id="TransaccionSubtipoCodigo" type="text" readonly>
@@ -47,36 +52,30 @@
             <input id="TransaccionTipoCodigo" type="text" readonly>
           </div>
         </div>
-        <div class="toolbar">
-          <div class="upload">
-            <label for="file">Archivo Excel</label>
-            <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="file-help">
-          </div>
-          <button id="review-excel" class="button primary" type="submit" disabled>Revisar Excel</button>
-          <a class="button link-button" href="/Plantilla-Tickets-Finnegans.xlsx" download>Descargar plantilla Excel</a>
+        <div class="upload field">
+          <label for="file">Archivo Excel</label>
+          <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="file-help">
+          <p id="file-help" class="note">Usá la hoja <strong>Tickets</strong> de la plantilla. Hasta 200 tickets por archivo.</p>
         </div>
-        <p id="file-help" class="note">Usá la hoja <strong>Tickets</strong> de la plantilla. Hasta 200 tickets por archivo.</p>
+        <button id="review-excel" class="button primary" type="submit" disabled>Revisar Excel</button>
       </fieldset>
       <p id="review-message" class="message" role="status"></p>
       <ul id="validation-errors" class="errors" hidden></ul>
     </form>
 
-    <section class="review" aria-labelledby="review-title">
+    <section id="review" class="card review" hidden aria-labelledby="review-title">
       <div class="review-header">
         <div><h2 id="review-title">Vista previa</h2><p id="summary" class="note"></p></div>
-        <div class="review-actions">
-          <button id="report" type="button" class="button link-button" hidden>Descargar resultado</button>
-          <button id="send" class="button primary" type="button" disabled>Enviar a Finnegans</button>
-        </div>
+        <button id="send" class="button primary" type="button" disabled>Enviar a Finnegans</button>
       </div>
       <p id="send-message" class="message" role="status"></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Tickets del archivo">
         <table>
           <thead><tr><th scope="col">Fila</th><th scope="col">Título</th><th scope="col">Organización</th><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Resultado</th><th scope="col">Acciones</th></tr></thead>
-          <tbody id="review-empty"><tr><td colspan="7">Seleccioná un archivo y pulsá <strong>Revisar Excel</strong> para ver los tickets.</td></tr></tbody>
           <tbody id="rows"></tbody>
         </table>
       </div>
+      <button id="report" type="button" class="button secondary report" hidden>Descargar resultado</button>
     </section>
   </main>
   <dialog id="ticket-dialog" aria-labelledby="ticket-dialog-title">
