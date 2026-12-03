@@ -21,6 +21,7 @@ legend { padding: 0; margin-bottom: .9rem; }
 .selectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.15rem; }
 .field label { display: block; font-weight: 650; margin-bottom: .35rem; }
 .field input { display: block; width: 100%; min-height: 2.72rem; padding: .48rem .65rem; border: 1px solid #9fb6ab; border-radius: .4rem; background: #fff; color: inherit; font: inherit; }
+.field input[readonly] { background: #f3f7f5; border-color: #cfddd6; color: #40594f; }
 .combobox { position: relative; }
 .combobox input { padding-right: 2rem; }
 .combobox:has(input[aria-autocomplete="list"])::after { content: ''; position: absolute; top: 1rem; right: .85rem; width: .47rem; height: .47rem; border: solid #3e6857; border-width: 0 2px 2px 0; rotate: 45deg; pointer-events: none; }

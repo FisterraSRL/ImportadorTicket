@@ -3,6 +3,7 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
+for (const [field, value] of Object.entries(transactionCodes)) $(field).value = value;
 const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
 const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', route: '/api/companies' };
 const catalogs = [ownerCatalog, companyCatalog];

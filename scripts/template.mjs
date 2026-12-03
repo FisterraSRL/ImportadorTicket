@@ -43,7 +43,7 @@ function headers(sheet, range, values, color) {
 const lastColumn = letters(fields.length - 1);
 const lastRow = maxTickets + 5;
 layout(tickets, `A1:${lastColumn}${lastRow}`, 'Importación de tickets a Finnegans',
-  'Completá un ticket por fila. Propietario y empresa destino se eligen en la página.',
+  'Completá un ticket por fila. Propietario, empresa destino y códigos de transacción se completan en la página.',
   'Las primeras nueve columnas son obligatorias. En Campos podés consultar el formato y los valores predeterminados.');
 const firstOptional = fields.findIndex((field) => !field.required);
 headers(tickets, `A5:${letters(firstOptional - 1)}5`, fields.slice(0, firstOptional).map(({ key }) => key), blue);

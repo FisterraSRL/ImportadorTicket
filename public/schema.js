@@ -8,8 +8,6 @@ const fields = [
   { key: 'Prioridad', type: 'integer', required: true },
   { key: 'ProductoID', type: 'code', required: true },
   { key: 'Cantidad', type: 'number', required: true },
-  { key: 'TransaccionSubtipoCodigo', type: 'code', fallback: 'ticket2026' },
-  { key: 'TransaccionTipoCodigo', type: 'code', fallback: 'CASOTEAMPLACE' },
   { key: 'EstadoCodigo', type: 'code', fallback: 'ACTIVA' },
   { key: 'BPMProcesoCodigo', type: 'code', fallback: 'ticket2026' },
   { key: 'EstadoFirma', type: 'integer', fallback: 1 },
@@ -31,6 +29,10 @@ const fields = [
   { key: 'DataXML', type: 'text' },
 ];
 
+const transactionCodes = Object.freeze({
+  TransaccionSubtipoCodigo: 'ticket2026',
+  TransaccionTipoCodigo: 'CASOTEAMPLACE',
+});
 const maxTickets = 200;
 const ownerField = { key: 'PropietarioCodigo', type: 'owner-code', required: true };
 const internalCode = /^[\p{L}\p{N}_.-]{1,80}$/u;
@@ -78,6 +80,7 @@ function normalizeValue(field, raw, date1904) {
 
 function buildTicket(values, owner, company, date1904 = false) {
   const ticket = {
+    ...transactionCodes,
     PropietarioCodigo: normalizeValue(ownerField, owner),
     EmpresaCodigo: normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, company),
   };
@@ -88,7 +91,6 @@ function buildTicket(values, owner, company, date1904 = false) {
     const target = field.key === 'ProductoID' || field.key === 'Cantidad' ? items : ticket;
     target[field.key] = value;
   }
-  if (ticket.TransaccionTipoCodigo !== 'CASOTEAMPLACE') throw new Error('TransaccionTipoCodigo debe ser CASOTEAMPLACE.');
   ticket.ProductosItems = [items];
   return ticket;
 }
