@@ -1,6 +1,7 @@
 const FINNEGANS = 'https://api.finneg.com/api';
+const tokenCacheMs = 4 * 60 * 1000;
 const catalogRoutes = {
-  '/api/owners': { resource: 'FisPersona', label: 'propietarios', tokenKey: 'FINNEGANS_OWNERS_ACCESS_TOKEN', query: { '[updatedSince]': '' } },
+  '/api/owners': { resource: 'FisPersona', label: 'propietarios', isOwnerCatalog: true, query: { '[updatedSince]': '' } },
   '/api/companies': { resource: 'empresaSucursal', label: 'empresas' },
 };
 const verifiedOwnerCodes = new Map([['gj.gimenez@fisterragroup.com', 'GNZL_G']]);
@@ -31,7 +32,8 @@ async function exchange(url, options, timeout) {
 
 async function signIn(env) {
   if (!env.FINNEGANS_CLIENT_ID || !env.FINNEGANS_CLIENT_SECRET) throw new Error('Faltan las credenciales de Finnegans en el servidor.');
-  if (cachedToken?.until > Date.now()) return cachedToken.value;
+  const now = Date.now();
+  if (cachedToken?.until > now) return cachedToken.value;
   let response, value;
   try {
     ({ response, text: value } = await exchange(`${FINNEGANS}/oauth/token`, {
@@ -49,25 +51,44 @@ async function signIn(env) {
   }
   if (!response.ok) throw new Error(`Finnegans rechazó la autenticación (HTTP ${response.status}).`);
   if (!/^[A-Za-z0-9._~+/=-]{1,8192}$/.test(value)) throw new Error('Finnegans devolvió un token de acceso inválido.');
-  cachedToken = { value, until: Date.now() + 45 * 60 * 1000 };
+  cachedToken = { value, until: now + tokenCacheMs };
   return value;
 }
 
-async function listCatalog({ resource, label, tokenKey, query }, env) {
-  let token;
-  try {
-    token = tokenKey ? env[tokenKey]?.trim() : await signIn(env);
-    if (!token) throw new Error(`Falta configurar el acceso al catálogo de ${label}.`);
-  }
-  catch (error) { return fail(error.message, 'not_sent', 503); }
+function invalidToken(status, text) {
+  if (status === 401) return true;
+  if (status !== 400 && status !== 403) return false;
+  let body;
+  try { body = JSON.parse(text); } catch {}
+  const error = body?.error ?? body?.message ?? (typeof body === 'string' ? body : text);
+  return typeof error === 'string' && /^(?:invalid (?:access )?token|expired (?:access )?token|(?:access )?token (?:is )?(?:invalid|expired))\.?$/i.test(error.trim());
+}
 
+async function authenticatedExchange(url, options, timeout, env) {
+  let result;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let token;
+    try { token = await signIn(env); }
+    catch (error) { return { authenticationError: error.message }; }
+    url.searchParams.set('ACCESS_TOKEN', token);
+    const { response, text } = await exchange(url.href, options, timeout);
+    const rejected = invalidToken(response.status, text);
+    result = { response, text, token, rejected };
+    if (!rejected) break;
+    if (cachedToken?.value === token) cachedToken = undefined;
+  }
+  return result;
+}
+
+async function listCatalog({ resource, label, isOwnerCatalog, query }, env) {
   const url = new URL(`${FINNEGANS}/${resource}/list`);
   for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
-  url.searchParams.set('ACCESS_TOKEN', token);
-  let response, text;
-  try { ({ response, text } = await exchange(url.href, { method: 'GET' }, 25000)); }
+  let upstream;
+  try { upstream = await authenticatedExchange(url, { method: 'GET' }, 25000, env); }
   catch { return fail(`No se pudo conectar con el catálogo de ${label} de Finnegans.`, 'not_sent', 502); }
-  if (response.status === 401 && !tokenKey) cachedToken = null;
+  if (upstream.authenticationError) return fail(upstream.authenticationError, 'not_sent', 503);
+  const { response, text, rejected } = upstream;
+  if (rejected) return fail(`Finnegans rechazó el token para el catálogo de ${label} incluso después de renovarlo.`, 'not_sent', 502);
   if (!response.ok) return fail(`Finnegans no devolvió el catálogo de ${label} (HTTP ${response.status}).`, 'not_sent', 502);
 
   let records;
@@ -78,8 +99,8 @@ async function listCatalog({ resource, label, tokenKey, query }, env) {
   for (const record of records) {
     const rawCode = record?.codigo ?? record?.Codigo;
     const sourceCode = typeof rawCode === 'string' ? rawCode.trim() : '';
-    const code = tokenKey ? verifiedOwnerCodes.get(sourceCode.toLowerCase()) ?? sourceCode : sourceCode;
-    if (!internalCode.test(code) && !(tokenKey && code.length <= 254 && ownerEmail.test(code))) continue;
+    const code = isOwnerCatalog ? verifiedOwnerCodes.get(sourceCode.toLowerCase()) ?? sourceCode : sourceCode;
+    if (!internalCode.test(code) && !(isOwnerCatalog && code.length <= 254 && ownerEmail.test(code))) continue;
     const rawName = record.nombre ?? record.Nombre;
     const name = typeof rawName === 'string' ? rawName.trim() : '';
     const alias = sourceCode !== code ? sourceCode : undefined;
@@ -117,22 +138,19 @@ async function readPayload(request) {
 }
 
 async function sendTicket(ticket, env) {
-  let token;
-  try { token = await signIn(env); }
-  catch (error) { return fail(error.message, 'not_sent', 503); }
-
   const url = new URL(`${FINNEGANS}/FIScasoProspect`);
-  url.searchParams.set('ACCESS_TOKEN', token);
-  let response, text;
+  let upstream;
   try {
-    ({ response, text } = await exchange(url.href, {
+    upstream = await authenticatedExchange(url, {
       method: 'POST', headers: { 'Content-Type': 'application/json; charset=utf-8' },
       body: JSON.stringify(ticket),
-    }, 40000));
+    }, 40000, env);
   } catch { return fail('Finnegans no confirmó el envío. Verificá si el ticket existe antes de reintentar.', 'uncertain', 502); }
+  if (upstream.authenticationError) return fail(upstream.authenticationError, 'not_sent', 503);
 
-  if (response.status === 401) cachedToken = null;
-  for (const secret of [token, env.FINNEGANS_CLIENT_SECRET, env.FINNEGANS_CLIENT_ID, env.FINNEGANS_OWNERS_ACCESS_TOKEN]) {
+  const { response, token, rejected } = upstream;
+  let { text } = upstream;
+  for (const secret of [token, env.FINNEGANS_CLIENT_SECRET, env.FINNEGANS_CLIENT_ID]) {
     if (!secret) continue;
     for (const value of [secret, encodeURIComponent(secret)]) text = text.replaceAll(value, '[redactado]');
   }
@@ -145,6 +163,7 @@ async function sendTicket(ticket, env) {
     body: truncated ? text.slice(0, 32000) : result === undefined ? text || null : result,
     ...(truncated ? { truncated } : {}),
   };
+  if (rejected) return fail('Finnegans rechazó el token incluso después de renovarlo.', 'not_sent', 503, finnegans);
   if (response.status >= 500 || [408, 425].includes(response.status)) {
     return fail(`Finnegans devolvió HTTP ${response.status}. Verificá si el ticket existe antes de reintentar.`, 'uncertain', 502, finnegans);
   }
