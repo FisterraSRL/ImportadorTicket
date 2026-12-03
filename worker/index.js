@@ -3,6 +3,7 @@ const catalogRoutes = {
   '/api/owners': { resource: 'FisPersona', label: 'propietarios', tokenKey: 'FINNEGANS_OWNERS_ACCESS_TOKEN', query: { '[updatedSince]': '' } },
   '/api/companies': { resource: 'empresaSucursal', label: 'empresas' },
 };
+const verifiedOwnerCodes = new Map([['gj.gimenez@fisterragroup.com', 'GNZL_G']]);
 let cachedToken;
 
 const securityHeaders = {
@@ -76,11 +77,13 @@ async function listCatalog({ resource, label, tokenKey, query }, env) {
   const unique = new Map();
   for (const record of records) {
     const rawCode = record?.codigo ?? record?.Codigo;
-    const code = typeof rawCode === 'string' ? rawCode.trim() : '';
-    if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(code)) continue;
+    const sourceCode = typeof rawCode === 'string' ? rawCode.trim() : '';
+    const code = tokenKey ? verifiedOwnerCodes.get(sourceCode.toLowerCase()) ?? sourceCode : sourceCode;
+    if (!internalCode.test(code) && !(tokenKey && code.length <= 254 && ownerEmail.test(code))) continue;
     const rawName = record.nombre ?? record.Nombre;
     const name = typeof rawName === 'string' ? rawName.trim() : '';
-    if (!unique.has(code) || (!unique.get(code).name && name)) unique.set(code, { code, name });
+    const alias = sourceCode !== code ? sourceCode : undefined;
+    if (!unique.has(code) || (!unique.get(code).name && name)) unique.set(code, { code, name, alias });
   }
   const collator = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
   const options = [...unique.values()].sort((a, b) => collator.compare(a.name || a.code, b.name || b.code) || collator.compare(a.code, b.code));

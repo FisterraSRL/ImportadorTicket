@@ -122,9 +122,9 @@ async function loadCatalog(catalog) {
     const result = await response.json();
     if (!response.ok || !result.ok) throw new Error(result.message || `No se pudo cargar el catálogo de ${catalog.plural}.`);
     if (!result.options.length) throw new Error(`Finnegans no devolvió ${catalog.plural} para seleccionar.`);
-    catalog.options = result.options.map(({ code, name }) => {
+    catalog.options = result.options.map(({ code, name, alias }) => {
       const label = name && name !== code ? `${name} (${code})` : code;
-      return { code, label, search: searchable(label) };
+      return { code, label, search: searchable(alias ? `${label} ${alias}` : label) };
     });
     catalog.manual = false;
     catalog.selected = catalog.options.find((item) => item.code === previous);
@@ -309,7 +309,7 @@ form.addEventListener('submit', async (event) => {
   settings.disabled = true;
   try {
     if (!file?.name.toLowerCase().endsWith('.xlsx') || file.size > 5_000_000) throw new Error('Elegí un archivo .xlsx de hasta 5 MB.');
-    const ownerCode = normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, selectedCode(ownerCatalog));
+    const ownerCode = normalizeValue(ownerField, selectedCode(ownerCatalog));
     const company = normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, selectedCode(companyCatalog));
     const bytes = await file.arrayBuffer();
     const { tickets, errors } = await readWorkbook(bytes, ownerCode, company);

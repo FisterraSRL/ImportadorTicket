@@ -32,6 +32,9 @@ const fields = [
 ];
 
 const maxTickets = 200;
+const ownerField = { key: 'PropietarioCodigo', type: 'owner-code', required: true };
+const internalCode = /^[\p{L}\p{N}_.-]{1,80}$/u;
+const ownerEmail = /^[a-z0-9_.+%-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 function normalizeDate(value, date1904 = false) {
   let iso = String(value);
@@ -64,9 +67,9 @@ function normalizeValue(field, raw, date1904) {
     if (Number.isFinite(number) && (field.type === 'number' || Number.isSafeInteger(number))) return number;
     throw new Error(`${field.key} debe ser ${field.type === 'integer' ? 'un número entero' : 'un número'}.`);
   }
-  if (field.type === 'code') {
+  if (field.type === 'code' || field.type === 'owner-code') {
     const code = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
-    if (typeof code === 'string' && /^[\p{L}\p{N}_.-]{1,80}$/u.test(code)) return code;
+    if (typeof code === 'string' && (internalCode.test(code) || (field.type === 'owner-code' && code.length <= 254 && ownerEmail.test(code)))) return code;
     throw new Error(`${field.key} debe contener un código interno de Finnegans.`);
   }
   if ((typeof value === 'string' || typeof value === 'number') && String(value).length <= 12000) return String(value);
@@ -75,7 +78,7 @@ function normalizeValue(field, raw, date1904) {
 
 function buildTicket(values, owner, company, date1904 = false) {
   const ticket = {
-    PropietarioCodigo: normalizeValue({ key: 'PropietarioCodigo', type: 'code', required: true }, owner),
+    PropietarioCodigo: normalizeValue(ownerField, owner),
     EmpresaCodigo: normalizeValue({ key: 'EmpresaCodigo', type: 'code', required: true }, company),
   };
   const items = {};
