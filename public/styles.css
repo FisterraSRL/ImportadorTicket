@@ -19,6 +19,7 @@ body { margin: 0; }
 .topbar-content { display: flex; align-items: center; gap: 1.15rem; min-height: 4rem; }
 .brand { padding-inline-start: .65rem; border-inline-start: .24rem solid #3882ef; font-size: 1.2rem; font-weight: 750; letter-spacing: -.015em; }
 .product { padding-inline-start: 1.15rem; border-inline-start: 1px solid var(--line); color: var(--muted); }
+.version { margin-inline-start: auto; padding: .18rem .55rem; border: 1px solid var(--line); border-radius: .35rem; color: var(--blue-hover); background: var(--soft); font-size: .8rem; font-weight: 650; white-space: nowrap; }
 .workspace { padding-block: 2.65rem 4rem; }
 .heading, .review-header { display: flex; align-items: center; justify-content: space-between; column-gap: 1.5rem; row-gap: .8rem; }
 .heading { margin-bottom: 1.7rem; }
@@ -80,6 +81,8 @@ tbody tr:nth-child(even) { background: #f8fbff; }
 .review-header .note { margin-top: .25rem; }
 @media (max-width: 42rem) {
   .frame { width: calc(100% - 1.5rem); }
+  .topbar-content { gap: .55rem; }
+  .product { padding-inline-start: .55rem; }
   .workspace { padding-top: 1.6rem; }
   .heading, .review-header { align-items: flex-start; flex-direction: column; }
   .selectors { grid-template-columns: 1fr; }

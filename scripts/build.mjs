@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const { version } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('La versión debe tener el formato mayor.menor.parche.');
 const entries = [
   ['/', 'index.html', 'text/html; charset=utf-8'],
   ['/styles.css', 'styles.css', 'text/css; charset=utf-8'],
@@ -17,6 +19,7 @@ const assets = Object.fromEntries(await Promise.all(entries.map(async ([route, f
   return [route, { type, body, binary, filename: binary ? file : undefined }];
 })));
 const schema = assets['/schema.js'].body;
+assets['/'].body = assets['/'].body.replace('{{APP_VERSION}}', version);
 for (const [route, asset] of Object.entries(assets)) {
   if (!/\.(js|css|xlsx)$/.test(route)) continue;
   const hash = createHash('sha256').update(asset.body).digest('hex').slice(0, 12);
