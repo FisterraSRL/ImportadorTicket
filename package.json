@@ -2,7 +2,7 @@
   "name": "importador-ticket-fisterra",
   "private": true,
   "type": "module",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "scripts": {
     "build": "node scripts/build.mjs",
     "build:vercel": "node scripts/build.mjs --vercel",
