@@ -3,8 +3,6 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
-const requiresFinnegansFrame = document.body.hasAttribute('data-finnegans-frame');
-const accessKey = requiresFinnegansFrame ? getFrameAccessKey() : null;
 for (const [field, value] of Object.entries(transactionCodes)) $(field).value = value;
 const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
 const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', route: '/api/companies' };
@@ -25,38 +23,6 @@ let sending = false;
 function message(id, text, error = false) {
   $(id).textContent = text;
   $(id).dataset.tone = error ? 'error' : '';
-}
-
-function apiFetch(path, options = {}) {
-  const headers = new Headers(options.headers);
-  if (accessKey) headers.set('Authorization', `Bearer ${accessKey}`);
-  return fetch(path, { ...options, headers });
-}
-
-function getFrameAccessKey() {
-  const key = new URLSearchParams(window.location.hash.slice(1)).get('access');
-  return window.parent !== window && /^[A-Za-z0-9_-]{24,128}$/.test(key ?? '') ? key : null;
-}
-
-async function initializeCatalogs() {
-  if (requiresFinnegansFrame) {
-    settings.disabled = true;
-    if (!accessKey) {
-      message('frame-status', 'Abrí el importador desde el menú de Finnegans.');
-      return;
-    }
-    message('frame-status', 'Validando el acceso desde Finnegans…');
-    try {
-      const response = await apiFetch('/api/access');
-      if (!response.ok) throw new Error((await response.json()).message || 'No se pudo habilitar el importador.');
-    } catch (error) {
-      message('frame-status', error.message, true);
-      return;
-    }
-    settings.disabled = false;
-    message('frame-status', '');
-  }
-  for (const catalog of catalogs) loadCatalog(catalog);
 }
 
 function resetReview() {
@@ -153,7 +119,7 @@ async function loadCatalog(catalog) {
   message(statusId, `Consultando ${catalog.plural} en Finnegans…`);
   const previous = selectedCode(catalog);
   try {
-    const response = await apiFetch(catalog.route);
+    const response = await fetch(catalog.route);
     const result = await response.json();
     if (!response.ok || !result.ok) throw new Error(result.message || `No se pudo cargar el catálogo de ${catalog.plural}.`);
     if (!result.options.length) throw new Error(`Finnegans no devolvió ${catalog.plural} para seleccionar.`);
@@ -221,9 +187,8 @@ for (const catalog of catalogs) {
     if (option) chooseOption(catalog, Number(option.dataset.index));
   });
   catalog.retry.addEventListener('click', () => loadCatalog(catalog));
+  loadCatalog(catalog);
 }
-
-initializeCatalogs();
 
 function elements(element, tag) {
   return [...element.getElementsByTagNameNS('*', tag)];
@@ -444,7 +409,7 @@ send.addEventListener('click', async () => {
       sendingRow = item.row;
       message('send-message', `Enviando ${sent + 1} de ${batch.tickets.length}…`);
       try {
-        const response = await apiFetch('/api/tickets', {
+        const response = await fetch('/api/tickets', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item.ticket),
         });
         let result;

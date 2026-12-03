@@ -39,9 +39,6 @@ if (process.argv.includes('--vercel')) {
   await Promise.all(Object.entries(assets).map(([route, asset]) => {
     const filename = route === '/' ? 'index.html' : route.slice(1);
     const content = asset.binary ? Buffer.from(asset.body, 'base64') : asset.body;
-    if (route === '/') {
-      return fs.writeFile(path.join(client, filename), content.replace('<body>', '<body data-finnegans-frame>'));
-    }
     return fs.writeFile(path.join(client, filename), content);
   }));
 }
