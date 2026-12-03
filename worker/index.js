@@ -1,6 +1,6 @@
 const FINNEGANS = 'https://api.finneg.com/api';
 const catalogRoutes = {
-  '/api/owners': { resource: 'FisPersona', label: 'propietarios' },
+  '/api/owners': { resource: 'FisPersona', label: 'propietarios', tokenKey: 'FINNEGANS_OWNERS_ACCESS_TOKEN', query: { '[updatedSince]': '' } },
   '/api/companies': { resource: 'empresaSucursal', label: 'empresas' },
 };
 let cachedToken;
@@ -52,18 +52,21 @@ async function signIn(env) {
   return value;
 }
 
-async function listCatalog({ resource, label }, env) {
+async function listCatalog({ resource, label, tokenKey, query }, env) {
   let token;
-  try { token = await signIn(env); }
+  try {
+    token = tokenKey ? env[tokenKey]?.trim() : await signIn(env);
+    if (!token) throw new Error(`Falta configurar el acceso al catálogo de ${label}.`);
+  }
   catch (error) { return fail(error.message, 'not_sent', 503); }
 
-  // Omitting updatedSince requests the complete catalog, including older records.
   const url = new URL(`${FINNEGANS}/${resource}/list`);
+  for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
   url.searchParams.set('ACCESS_TOKEN', token);
   let response, text;
   try { ({ response, text } = await exchange(url.href, { method: 'GET' }, 25000)); }
   catch { return fail(`No se pudo conectar con el catálogo de ${label} de Finnegans.`, 'not_sent', 502); }
-  if (response.status === 401) cachedToken = null;
+  if (response.status === 401 && !tokenKey) cachedToken = null;
   if (!response.ok) return fail(`Finnegans no devolvió el catálogo de ${label} (HTTP ${response.status}).`, 'not_sent', 502);
 
   let records;
@@ -72,9 +75,11 @@ async function listCatalog({ resource, label }, env) {
 
   const unique = new Map();
   for (const record of records) {
-    const code = typeof record?.codigo === 'string' ? record.codigo.trim() : '';
+    const rawCode = record?.codigo ?? record?.Codigo;
+    const code = typeof rawCode === 'string' ? rawCode.trim() : '';
     if (!/^[\p{L}\p{N}_.-]{1,80}$/u.test(code)) continue;
-    const name = typeof record.nombre === 'string' ? record.nombre.trim() : '';
+    const rawName = record.nombre ?? record.Nombre;
+    const name = typeof rawName === 'string' ? rawName.trim() : '';
     if (!unique.has(code) || (!unique.get(code).name && name)) unique.set(code, { code, name });
   }
   const collator = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
