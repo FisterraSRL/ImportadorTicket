@@ -3,6 +3,9 @@ const form = $('import-form');
 const settings = $('file-settings');
 const review = $('review');
 const send = $('send');
+const accessForm = $('api-access');
+const requiresAccessKey = !accessForm.hidden;
+let accessKey;
 for (const [field, value] of Object.entries(transactionCodes)) $(field).value = value;
 const ownerCatalog = { id: 'owner', single: 'propietario', plural: 'propietarios', route: '/api/owners' };
 const companyCatalog = { id: 'company', single: 'empresa', plural: 'empresas', route: '/api/companies' };
@@ -23,6 +26,36 @@ let sending = false;
 function message(id, text, error = false) {
   $(id).textContent = text;
   $(id).dataset.tone = error ? 'error' : '';
+}
+
+function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (accessKey) headers.set('Authorization', `Bearer ${accessKey}`);
+  return fetch(path, { ...options, headers });
+}
+
+if (requiresAccessKey) {
+  settings.disabled = true;
+  accessForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const input = $('api-access-key');
+    const submit = accessForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const entered = input.value;
+      const response = await fetch('/api/access', { headers: { Authorization: `Bearer ${entered}` } });
+      if (!response.ok) throw new Error((await response.json()).message || 'No se pudo validar la clave.');
+      accessKey = entered;
+      input.value = '';
+      accessForm.hidden = true;
+      settings.disabled = false;
+      for (const catalog of catalogs) loadCatalog(catalog);
+    } catch (error) {
+      message('api-access-status', error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
 }
 
 function resetReview() {
@@ -119,7 +152,7 @@ async function loadCatalog(catalog) {
   message(statusId, `Consultando ${catalog.plural} en Finnegans…`);
   const previous = selectedCode(catalog);
   try {
-    const response = await fetch(catalog.route);
+    const response = await apiFetch(catalog.route);
     const result = await response.json();
     if (!response.ok || !result.ok) throw new Error(result.message || `No se pudo cargar el catálogo de ${catalog.plural}.`);
     if (!result.options.length) throw new Error(`Finnegans no devolvió ${catalog.plural} para seleccionar.`);
@@ -187,7 +220,7 @@ for (const catalog of catalogs) {
     if (option) chooseOption(catalog, Number(option.dataset.index));
   });
   catalog.retry.addEventListener('click', () => loadCatalog(catalog));
-  loadCatalog(catalog);
+  if (!requiresAccessKey) loadCatalog(catalog);
 }
 
 function elements(element, tag) {
@@ -409,7 +442,7 @@ send.addEventListener('click', async () => {
       sendingRow = item.row;
       message('send-message', `Enviando ${sent + 1} de ${batch.tickets.length}…`);
       try {
-        const response = await fetch('/api/tickets', {
+        const response = await apiFetch('/api/tickets', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item.ticket),
         });
         let result;

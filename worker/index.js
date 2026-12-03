@@ -179,11 +179,10 @@ async function sendTicket(ticket, env) {
   return reply({ ok: true, reference, finnegans });
 }
 
-export default {
-  async fetch(request, env) {
+export async function handleRequest(request, env, authenticated) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
-      if (!request.headers.get('oai-authenticated-user-id')) return fail('Iniciá sesión para usar el importador.', 'not_sent', 401);
+      if (!authenticated) return fail('Iniciá sesión para usar el importador.', 'not_sent', 401);
       if (Object.hasOwn(catalogRoutes, url.pathname)) {
         if (request.method !== 'GET') return fail('Método no permitido.', 'not_sent', 405);
         return listCatalog(catalogRoutes[url.pathname], env);
@@ -206,5 +205,10 @@ export default {
     const headers = { ...securityHeaders, 'Content-Type': asset.type, 'Cache-Control': url.pathname === '/' ? 'no-store' : 'no-cache' };
     if (asset.filename) headers['Content-Disposition'] = `attachment; filename="${asset.filename}"`;
     return new Response(request.method === 'HEAD' ? null : asset.binary ? Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0)) : asset.body, { headers });
+}
+
+export default {
+  fetch(request, env) {
+    return handleRequest(request, env, Boolean(request.headers.get('oai-authenticated-user-id')));
   },
 };

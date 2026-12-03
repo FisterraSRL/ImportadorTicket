@@ -32,3 +32,16 @@ const server = path.join(root, 'dist', 'server');
 await fs.mkdir(server, { recursive: true });
 const worker = await fs.readFile(path.join(root, 'worker', 'index.js'), 'utf8');
 await fs.writeFile(path.join(server, 'index.js'), `const assets = ${JSON.stringify(assets)};\n${schema}\n${worker}`);
+
+if (process.argv.includes('--vercel')) {
+  const client = path.join(root, 'dist', 'client');
+  await fs.mkdir(client, { recursive: true });
+  await Promise.all(Object.entries(assets).map(([route, asset]) => {
+    const filename = route === '/' ? 'index.html' : route.slice(1);
+    const content = asset.binary ? Buffer.from(asset.body, 'base64') : asset.body;
+    if (route === '/') {
+      return fs.writeFile(path.join(client, filename), content.replace('id="api-access" hidden', 'id="api-access"'));
+    }
+    return fs.writeFile(path.join(client, filename), content);
+  }));
+}
