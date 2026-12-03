@@ -288,60 +288,57 @@ async function readWorkbook(bytes, owner, company) {
   return { tickets, errors };
 }
 
-function ticketDataBlock(label, value, row) {
-  const block = document.createElement('div');
-  const title = document.createElement('p');
-  title.textContent = label;
-  const content = document.createElement('pre');
-  content.textContent = value;
-  content.tabIndex = 0;
-  content.setAttribute('aria-label', `${label} de la fila ${row}`);
-  block.append(title, content);
-  return { block, content };
+function openTicketDialog(title, data, description = '') {
+  $('ticket-dialog-title').textContent = title;
+  const note = $('ticket-dialog-message');
+  note.textContent = description;
+  note.hidden = !description;
+  const content = $('ticket-dialog-content');
+  content.textContent = data ? JSON.stringify(data, null, 2) : '';
+  content.hidden = !data;
+  content.scrollTop = 0;
+  $('ticket-dialog').showModal();
+}
+
+function ticketAction(label, row, onClick) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button secondary ticket-action';
+  button.textContent = label;
+  button.setAttribute('aria-label', `${label} de la fila ${row}`);
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.addEventListener('click', onClick);
+  return button;
 }
 
 function renderTickets(records) {
-  const rows = records.flatMap((item, index) => {
+  const rows = records.map((item) => {
     const tr = document.createElement('tr');
     const { ticket } = item;
-    const values = [item.row, ticket.USR_Titulo, ticket.OrganizacionCodigo, ticket.ProductosItems[0].ProductoID, ticket.ProductosItems[0].Cantidad, item.status];
-    item.statusCell = document.createElement('td');
-    values.forEach((value, i) => {
-      const td = i === values.length - 1 ? item.statusCell : document.createElement('td');
+    const values = [item.row, ticket.USR_Titulo, ticket.OrganizacionCodigo, ticket.ProductosItems[0].ProductoID, ticket.ProductosItems[0].Cantidad];
+    for (const value of values) {
+      const td = document.createElement('td');
       td.textContent = value;
       tr.append(td);
-    });
-    const details = document.createElement('tr');
-    details.id = `ticket-detail-${item.row}`;
-    details.className = 'ticket-detail';
-    details.hidden = index !== 0;
-    const data = document.createElement('td');
-    data.colSpan = values.length + 1;
-    const panels = document.createElement('div');
-    panels.className = 'ticket-data';
-    const payload = ticketDataBlock('JSON del ticket', JSON.stringify(ticket, null, 2), item.row);
-    const response = ticketDataBlock('Respuesta de Finnegans', 'Pendiente de envío.', item.row);
-    item.responsePanel = response.content;
-    panels.append(payload.block, response.block);
-    data.append(panels);
-    details.append(data);
+    }
+    const result = document.createElement('td');
+    item.statusCell = document.createElement('span');
+    item.statusCell.className = 'ticket-status';
+    result.append(item.statusCell);
 
     const actions = document.createElement('td');
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'button secondary ticket-toggle';
-    toggle.textContent = details.hidden ? 'Ver detalle' : 'Ocultar detalle';
-    toggle.setAttribute('aria-controls', details.id);
-    toggle.setAttribute('aria-expanded', String(!details.hidden));
-    toggle.setAttribute('aria-label', `JSON y respuesta de la fila ${item.row}`);
-    toggle.addEventListener('click', () => {
-      details.hidden = !details.hidden;
-      toggle.textContent = details.hidden ? 'Ver detalle' : 'Ocultar detalle';
-      toggle.setAttribute('aria-expanded', String(!details.hidden));
+    const buttons = document.createElement('div');
+    buttons.className = 'ticket-actions';
+    const jsonButton = ticketAction('Ver JSON', item.row, () => openTicketDialog(`JSON de la fila ${item.row}`, ticket));
+    item.errorButton = ticketAction('Ver error', item.row, () => {
+      openTicketDialog(`Error de la fila ${item.row}`, item.response, item.detail);
     });
-    actions.append(toggle);
-    tr.append(actions);
-    return [tr, details];
+    item.errorButton.classList.add('error-action');
+    buttons.append(jsonButton, item.errorButton);
+    actions.append(buttons);
+    tr.append(result, actions);
+    status(item, item.status);
+    return tr;
   });
   $('rows').replaceChildren(...rows);
 }
@@ -384,17 +381,17 @@ form.addEventListener('submit', async (event) => {
   finally { settings.disabled = false; }
 });
 
-function status(item, label, error = false) {
+function status(item, label) {
   item.status = label;
   item.statusCell.textContent = label;
-  item.statusCell.dataset.tone = error ? 'error' : '';
+  item.statusCell.dataset.status = label.toLowerCase();
+  item.errorButton.hidden = label !== 'Error';
 }
 
-function showTicketResponse(item, result, httpStatus) {
+function recordTicketResponse(item, result, httpStatus) {
   item.response = result.finnegans
-    ? { origen: 'Finnegans', ...result.finnegans }
+    ? { origen: 'Finnegans', ...result.finnegans, estado: result.state }
     : { origen: 'Importador', httpStatus, estado: result.state, mensaje: result.message || 'Finnegans no devolvió una respuesta.' };
-  item.responsePanel.textContent = JSON.stringify(item.response, null, 2);
 }
 
 send.addEventListener('click', async () => {
@@ -406,10 +403,10 @@ send.addEventListener('click', async () => {
   send.disabled = true;
   started.add(batch.key);
   let sent = 0;
+  let sendingRow;
   try {
     for (const item of batch.tickets) {
-      status(item, 'Enviando');
-      item.responsePanel.textContent = 'Esperando respuesta…';
+      sendingRow = item.row;
       message('send-message', `Enviando ${sent + 1} de ${batch.tickets.length}…`);
       try {
         const response = await fetch('/api/tickets', {
@@ -420,24 +417,23 @@ send.addEventListener('click', async () => {
         catch {
           result = { state: 'uncertain', message: 'El importador no pudo leer la respuesta del servidor.' };
         }
-        showTicketResponse(item, result, response.status);
+        recordTicketResponse(item, result, response.status);
         if (!response.ok || !result.ok) {
-          status(item, result.state === 'rejected' ? 'Rechazado' : result.state === 'not_sent' ? 'Sin enviar' : 'Sin confirmar', true);
           throw new Error(result.message || 'No se pudo confirmar la respuesta de Finnegans.');
         }
         item.reference = result.reference;
-        status(item, result.reference ? `Aceptado · ${result.reference}` : 'Aceptado');
+        status(item, 'Enviado');
         sent++;
       } catch (error) {
-        if (item.status === 'Enviando') status(item, 'Sin confirmar', true);
         item.detail = error.message;
-        if (!item.response) showTicketResponse(item, { state: 'uncertain', message: error.message });
-        throw new Error(`Fila ${item.row}. ${error.message}`);
+        if (!item.response) recordTicketResponse(item, { state: 'uncertain', message: error.message });
+        status(item, 'Error');
+        throw error;
       }
     }
     message('send-message', `Finnegans aceptó ${sent} de ${batch.tickets.length} tickets.`);
-  } catch (error) {
-    message('send-message', `Envío detenido. ${sent} de ${batch.tickets.length} aceptados. ${error.message}`, true);
+  } catch {
+    message('send-message', `Envío detenido en la fila ${sendingRow}. ${sent} de ${batch.tickets.length} enviados.`, true);
   } finally {
     sending = false;
     settings.disabled = false;

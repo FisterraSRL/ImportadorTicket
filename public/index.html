@@ -57,7 +57,7 @@
           <input id="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="file-help">
           <p id="file-help" class="note">Usá la hoja <strong>Tickets</strong> de la plantilla. Hasta 200 tickets por archivo.</p>
         </div>
-        <button id="review-excel" class="button secondary" type="submit" disabled>Revisar Excel</button>
+        <button id="review-excel" class="button primary" type="submit" disabled>Revisar Excel</button>
       </fieldset>
       <p id="review-message" class="message" role="status"></p>
       <ul id="validation-errors" class="errors" hidden></ul>
@@ -71,12 +71,20 @@
       <p id="send-message" class="message" role="status"></p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Tickets del archivo">
         <table>
-          <thead><tr><th scope="col">Fila</th><th scope="col">Título</th><th scope="col">Organización</th><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Resultado</th><th scope="col">Detalle</th></tr></thead>
+          <thead><tr><th scope="col">Fila</th><th scope="col">Título</th><th scope="col">Organización</th><th scope="col">Producto</th><th scope="col">Cantidad</th><th scope="col">Resultado</th><th scope="col">Acciones</th></tr></thead>
           <tbody id="rows"></tbody>
         </table>
       </div>
       <button id="report" type="button" class="button secondary report" hidden>Descargar resultado</button>
     </section>
   </main>
+  <dialog id="ticket-dialog" aria-labelledby="ticket-dialog-title">
+    <div class="dialog-header">
+      <h2 id="ticket-dialog-title"></h2>
+      <form method="dialog"><button class="button secondary" autofocus>Cerrar</button></form>
+    </div>
+    <p id="ticket-dialog-message" hidden></p>
+    <pre id="ticket-dialog-content" tabindex="0" aria-label="Contenido del detalle"></pre>
+  </dialog>
 </body>
 </html>
