@@ -44,7 +44,7 @@ const ticketColumns = [
   { key: 'ProductoID', header: 'Producto Codigo' },
   { key: 'Cantidad', header: 'Cantidad' },
   { key: 'OriginacionID', header: 'Código tipo de tarea' },
-  { key: 'USR_FechaFinTarea', header: 'Fecha de vencimiento' },
+  { key: 'FechaFin', header: 'Fecha de vencimiento' },
 ];
 const priorities = Object.freeze({ baja: 4, media: 3, alta: 2, urgente: 1 });
 const ownerField = { key: 'PropietarioCodigo', type: 'owner-code', required: true };
