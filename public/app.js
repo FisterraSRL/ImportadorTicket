@@ -247,9 +247,11 @@ async function readWorkbook(bytes, owner, company) {
   if (!header) throw new Error('No se encontraron los encabezados en la fila 5.');
 
   const columns = new Map();
-  const keys = new Map(fields.map((field) => [field.key.toLowerCase(), field.key]));
+  const headerKey = (value) => searchable(String(value ?? '')).replace(/\s/g, '');
+  const keys = new Map(fields.map((field) => [headerKey(field.key), field.key]));
+  for (const { key, header } of ticketColumns) keys.set(headerKey(header), key);
   for (const cell of elements(header, 'c')) {
-    const key = keys.get(String(cellValue(cell, shared) ?? '').trim().toLowerCase());
+    const key = keys.get(headerKey(cellValue(cell, shared)));
     if (!key) continue;
     if ([...columns.values()].includes(key)) throw new Error(`El encabezado ${key} aparece más de una vez.`);
     columns.set(cell.getAttribute('r').match(/^[A-Z]+/)?.[0], key);

@@ -4,8 +4,8 @@ const fields = [
   { key: 'ContactoCodigo', type: 'code', required: true },
   { key: 'USR_Titulo', type: 'text', required: true },
   { key: 'Descripcion', type: 'text', required: true },
-  { key: 'OriginacionID', type: 'code', required: true },
-  { key: 'Prioridad', type: 'integer', required: true },
+  { key: 'OriginacionID', type: 'code', fallback: 'P102' },
+  { key: 'Prioridad', type: 'priority', required: true },
   { key: 'ProductoID', type: 'code', required: true },
   { key: 'Cantidad', type: 'number', required: true },
   { key: 'EstadoCodigo', type: 'code', fallback: 'ACTIVA' },
@@ -34,6 +34,17 @@ const transactionCodes = Object.freeze({
   TransaccionTipoCodigo: 'CASOTEAMPLACE',
 });
 const maxTickets = 200;
+const ticketColumns = [
+  { key: 'Fecha', header: 'Fecha' },
+  { key: 'OrganizacionCodigo', header: 'Organización Codigo' },
+  { key: 'ContactoCodigo', header: 'Contacto Codigo' },
+  { key: 'USR_Titulo', header: 'USR_Titulo' },
+  { key: 'Descripcion', header: 'Descripcion' },
+  { key: 'Prioridad', header: 'Prioridad' },
+  { key: 'ProductoID', header: 'Producto Codigo' },
+  { key: 'Cantidad', header: 'Cantidad' },
+];
+const priorities = Object.freeze({ baja: 4, media: 3, alta: 2, urgente: 1 });
 const ownerField = { key: 'PropietarioCodigo', type: 'owner-code', required: true };
 const internalCode = /^[\p{L}\p{N}_.-]{1,80}$/u;
 const ownerEmail = /^[a-z0-9_.+%-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
@@ -64,9 +75,13 @@ function normalizeValue(field, raw, date1904) {
     if (iso) return iso;
     throw new Error(`${field.key} debe ser una fecha válida.`);
   }
-  if (field.type === 'integer' || field.type === 'number') {
+  if (field.type === 'priority' && typeof value === 'string' && Object.hasOwn(priorities, value.toLowerCase())) {
+    return priorities[value.toLowerCase()];
+  }
+  if (['integer', 'number', 'priority'].includes(field.type)) {
     const number = typeof value === 'number' ? value : /^[+-]?\d+(?:[.,]\d+)?$/.test(value) ? Number(value.replace(',', '.')) : NaN;
     if (Number.isFinite(number) && (field.type === 'number' || Number.isSafeInteger(number))) return number;
+    if (field.type === 'priority') throw new Error('Elegí baja, media, alta o urgente en Prioridad.');
     throw new Error(`${field.key} debe ser ${field.type === 'integer' ? 'un número entero' : 'un número'}.`);
   }
   if (field.type === 'code' || field.type === 'owner-code') {
