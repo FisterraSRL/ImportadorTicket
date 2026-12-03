@@ -16,8 +16,8 @@ function reply(data, status = 200) {
   return Response.json(data, { status, headers: { ...securityHeaders, 'Cache-Control': 'no-store' } });
 }
 
-function fail(message, state = 'not_sent', status = 400) {
-  return reply({ ok: false, state, message }, status);
+function fail(message, state = 'not_sent', status = 400, finnegans) {
+  return reply({ ok: false, state, message, finnegans }, status);
 }
 
 async function exchange(url, options, timeout) {
@@ -132,23 +132,32 @@ async function sendTicket(ticket, env) {
   } catch { return fail('Finnegans no confirmó el envío. Verificá si el ticket existe antes de reintentar.', 'uncertain', 502); }
 
   if (response.status === 401) cachedToken = null;
+  for (const secret of [token, env.FINNEGANS_CLIENT_SECRET, env.FINNEGANS_CLIENT_ID, env.FINNEGANS_OWNERS_ACCESS_TOKEN]) {
+    if (!secret) continue;
+    for (const value of [secret, encodeURIComponent(secret)]) text = text.replaceAll(value, '[redactado]');
+  }
   let result;
   try { result = JSON.parse(text); } catch {}
   const details = result && typeof result === 'object' ? result : {};
+  const truncated = text.length > 32000;
+  const finnegans = {
+    httpStatus: response.status,
+    body: truncated ? text.slice(0, 32000) : result === undefined ? text || null : result,
+    ...(truncated ? { truncated } : {}),
+  };
   if (response.status >= 500 || [408, 425].includes(response.status)) {
-    return fail(`Finnegans devolvió HTTP ${response.status}. Verificá si el ticket existe antes de reintentar.`, 'uncertain', 502);
+    return fail(`Finnegans devolvió HTTP ${response.status}. Verificá si el ticket existe antes de reintentar.`, 'uncertain', 502, finnegans);
   }
   if (!response.ok || details.error || details.success === false || /^(?:[45]\d\d|error|failed|failure)$/i.test(details.status)) {
     const reason = [details.error, details.message, details.mensaje].find((entry) => typeof entry === 'string' && entry.trim());
-    const safe = reason?.replaceAll(token, '[token]').replaceAll(env.FINNEGANS_CLIENT_SECRET, '[secreto]').slice(0, 450);
-    return fail(`Finnegans rechazó el ticket (HTTP ${response.status}).${safe ? ` ${safe}` : ''}`, 'rejected', 422);
+    return fail(`Finnegans rechazó el ticket (HTTP ${response.status}).${reason ? ` ${reason.slice(0, 450)}` : ''}`, 'rejected', 422, finnegans);
   }
   if (response.status === 202 || /^\s*<(?:!doctype|html)\b/i.test(text)) {
-    return fail('Finnegans recibió la solicitud sin confirmar el alta. Revisá el caso antes de reintentar.', 'uncertain', 502);
+    return fail('Finnegans recibió la solicitud sin confirmar el alta. Revisá el caso antes de reintentar.', 'uncertain', 502, finnegans);
   }
   const matching = Object.entries(details).find(([key, value]) => /^(id|transaccionid|identificacionexterna|codigo|code)$/i.test(key) && ['string', 'number'].includes(typeof value));
   const reference = matching?.[1] ?? (/^\d+$/.test(text) ? text : undefined);
-  return reply({ ok: true, reference });
+  return reply({ ok: true, reference, finnegans });
 }
 
 export default {

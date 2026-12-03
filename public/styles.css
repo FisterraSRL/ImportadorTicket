@@ -51,6 +51,11 @@ table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 40
 th, td { padding: .6rem .75rem; font-size: .9rem; }
 th { position: sticky; top: 0; background: #e8f1ec; color: #254a3c; }
 td { border-top: 1px solid #e0ebe4; }
+.ticket-toggle { min-height: 2rem; padding: .32rem .6rem; white-space: nowrap; }
+.ticket-detail td { background: #f6faf8; }
+.ticket-data { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.ticket-data p { margin-bottom: .35rem; font-weight: 650; }
+.ticket-data pre { margin: 0; max-height: 15rem; overflow: auto; padding: .7rem; border: 1px solid #d8e7de; border-radius: .35rem; background: #fff; font: .82rem/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report { margin-top: .9rem; }
 .review-header .note { margin-top: .25rem; }
 @media (max-width: 42rem) {
@@ -58,4 +63,5 @@ td { border-top: 1px solid #e0ebe4; }
   .workspace { padding-top: 1.6rem; }
   .heading, .review-header { align-items: flex-start; flex-direction: column; }
   .selectors { grid-template-columns: 1fr; }
+  .ticket-data { grid-template-columns: 1fr; }
 }

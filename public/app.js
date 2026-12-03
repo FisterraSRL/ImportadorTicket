@@ -288,8 +288,20 @@ async function readWorkbook(bytes, owner, company) {
   return { tickets, errors };
 }
 
+function ticketDataBlock(label, value, row) {
+  const block = document.createElement('div');
+  const title = document.createElement('p');
+  title.textContent = label;
+  const content = document.createElement('pre');
+  content.textContent = value;
+  content.tabIndex = 0;
+  content.setAttribute('aria-label', `${label} de la fila ${row}`);
+  block.append(title, content);
+  return { block, content };
+}
+
 function renderTickets(records) {
-  const rows = records.map((item) => {
+  const rows = records.flatMap((item, index) => {
     const tr = document.createElement('tr');
     const { ticket } = item;
     const values = [item.row, ticket.USR_Titulo, ticket.OrganizacionCodigo, ticket.ProductosItems[0].ProductoID, ticket.ProductosItems[0].Cantidad, item.status];
@@ -299,7 +311,37 @@ function renderTickets(records) {
       td.textContent = value;
       tr.append(td);
     });
-    return tr;
+    const details = document.createElement('tr');
+    details.id = `ticket-detail-${item.row}`;
+    details.className = 'ticket-detail';
+    details.hidden = index !== 0;
+    const data = document.createElement('td');
+    data.colSpan = values.length + 1;
+    const panels = document.createElement('div');
+    panels.className = 'ticket-data';
+    const payload = ticketDataBlock('JSON del ticket', JSON.stringify(ticket, null, 2), item.row);
+    const response = ticketDataBlock('Respuesta de Finnegans', 'Pendiente de envío.', item.row);
+    item.responsePanel = response.content;
+    panels.append(payload.block, response.block);
+    data.append(panels);
+    details.append(data);
+
+    const actions = document.createElement('td');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'button secondary ticket-toggle';
+    toggle.textContent = details.hidden ? 'Ver detalle' : 'Ocultar detalle';
+    toggle.setAttribute('aria-controls', details.id);
+    toggle.setAttribute('aria-expanded', String(!details.hidden));
+    toggle.setAttribute('aria-label', `JSON y respuesta de la fila ${item.row}`);
+    toggle.addEventListener('click', () => {
+      details.hidden = !details.hidden;
+      toggle.textContent = details.hidden ? 'Ver detalle' : 'Ocultar detalle';
+      toggle.setAttribute('aria-expanded', String(!details.hidden));
+    });
+    actions.append(toggle);
+    tr.append(actions);
+    return [tr, details];
   });
   $('rows').replaceChildren(...rows);
 }
@@ -348,6 +390,13 @@ function status(item, label, error = false) {
   item.statusCell.dataset.tone = error ? 'error' : '';
 }
 
+function showTicketResponse(item, result, httpStatus) {
+  item.response = result.finnegans
+    ? { origen: 'Finnegans', ...result.finnegans }
+    : { origen: 'Importador', httpStatus, estado: result.state, mensaje: result.message || 'Finnegans no devolvió una respuesta.' };
+  item.responsePanel.textContent = JSON.stringify(item.response, null, 2);
+}
+
 send.addEventListener('click', async () => {
   if (!pending || sending || started.has(pending.key)) return;
   const batch = pending;
@@ -360,12 +409,18 @@ send.addEventListener('click', async () => {
   try {
     for (const item of batch.tickets) {
       status(item, 'Enviando');
+      item.responsePanel.textContent = 'Esperando respuesta…';
       message('send-message', `Enviando ${sent + 1} de ${batch.tickets.length}…`);
       try {
         const response = await fetch('/api/tickets', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item.ticket),
         });
-        const result = await response.json();
+        let result;
+        try { result = await response.json(); }
+        catch {
+          result = { state: 'uncertain', message: 'El importador no pudo leer la respuesta del servidor.' };
+        }
+        showTicketResponse(item, result, response.status);
         if (!response.ok || !result.ok) {
           status(item, result.state === 'rejected' ? 'Rechazado' : result.state === 'not_sent' ? 'Sin enviar' : 'Sin confirmar', true);
           throw new Error(result.message || 'No se pudo confirmar la respuesta de Finnegans.');
@@ -376,6 +431,7 @@ send.addEventListener('click', async () => {
       } catch (error) {
         if (item.status === 'Enviando') status(item, 'Sin confirmar', true);
         item.detail = error.message;
+        if (!item.response) showTicketResponse(item, { state: 'uncertain', message: error.message });
         throw new Error(`Fila ${item.row}. ${error.message}`);
       }
     }
@@ -392,7 +448,7 @@ send.addEventListener('click', async () => {
 $('report').addEventListener('click', () => {
   if (!pending) return;
   const { owner, company, filename, tickets } = pending;
-  const result = { owner, company, filename, tickets: tickets.map(({ row, status, reference, detail }) => ({ row, status, reference, detail })) };
+  const result = { owner, company, filename, tickets: tickets.map(({ row, status, reference, detail, response }) => ({ row, status, reference, detail, response })) };
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
   link.download = 'resultado-finnegans.json';
